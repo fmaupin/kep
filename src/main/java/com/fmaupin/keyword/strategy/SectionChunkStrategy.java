@@ -97,13 +97,8 @@ public class SectionChunkStrategy implements ChunkStrategy {
             lastIndex = start;
         }
 
-        // add the remaining content
-        if (lastIndex < content.length()) {
-            String remaining = content.substring(lastIndex).trim();
-            if (!remaining.isEmpty()) {
-                processSection(remaining, currentSection, chunks, null);
-            }
-        }
+        // add the remaining content, never empty: it starts with the last header
+        processSection(content.substring(lastIndex).trim(), currentSection, chunks, null);
 
         log.info("Split content into {} section-based chunks", chunks.size());
         return chunks;
@@ -161,9 +156,7 @@ public class SectionChunkStrategy implements ChunkStrategy {
         }
 
         // add last sub chunk
-        if (!currentChunk.isEmpty()) {
-            subChunks.add(currentChunk.toString().trim());
-        }
+        subChunks.add(currentChunk.toString().trim());
 
         return subChunks;
     }

@@ -22,6 +22,10 @@
 package com.fmaupin.keyword.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,7 +35,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockedStatic;
 
+import com.fmaupin.keyword.LogCaptor;
 import com.fmaupin.keyword.PdfFixtures;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.BatchResult;
@@ -42,6 +48,8 @@ import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.pipeline.Pipeline;
 import com.fmaupin.keyword.pipeline.PipelineStep;
 import com.fmaupin.keyword.step.PdfParsingStep;
+
+import ch.qos.logback.classic.Level;
 
 /**
  * Tests the processing of several documents with real PDF files. The selection
@@ -98,7 +106,7 @@ class DocumentBatchServiceTest {
         assertThat(result.processed()).isEqualTo(2);
         assertThat(result.failed()).containsExactly(
                 new FailedDocument(missing, "Input file does not exist"),
-                new FailedDocument(corrupted, "PDF header not found."),
+                new FailedDocument(corrupted, "Failed to parse PDF: PDF header not found."),
                 new FailedDocument(empty, "Input PDF is empty"),
                 new FailedDocument(withoutText, "No text found in PDF"),
                 new FailedDocument(directory.toString(), "Input path is not a regular file"));
@@ -151,14 +159,58 @@ class DocumentBatchServiceTest {
         assertThat(result.keywords()).isEmpty();
     }
 
+    @Test
+    void reportsPathRefusedByTheValidation() throws IOException {
+        String file = createDocument("first.pdf", "Le VERRE est solide.");
+        PathValidationService validation = mock(PathValidationService.class);
+
+        assertThat(process(validation, file).failed()).containsExactly(
+                new FailedDocument(file, "The path format is not correct"));
+    }
+
+    @Test
+    void reportsUnreadableDocument() throws IOException {
+        String file = createDocument("first.pdf", "Le VERRE est solide.");
+
+        // file permissions depend on the system and on the user running the tests
+        try (MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            files.when(() -> Files.isReadable(any())).thenReturn(false);
+
+            assertThat(process(file).failed()).containsExactly(
+                    new FailedDocument(file, "Input file is not readable"));
+        }
+    }
+
+    @Test
+    void keepsKeywordWithoutPageAndLogsIt() throws IOException {
+        String file = createDocument("first.pdf", "Mot ABSENT.");
+
+        try (LogCaptor logs = new LogCaptor(DocumentBatchService.class, Level.INFO)) {
+            assertThat(process(file).keywords()).containsExactly(new LocatedKeyword("introuvable", List.of()));
+            assertThat(logs.messages(Level.WARN)).containsExactly("Page not found for keyword: introuvable");
+        }
+    }
+
+    @Test
+    void describesErrorWithoutMessageByItsType() throws IOException {
+        String file = createDocument("first.pdf", "Une ERREUR.");
+
+        assertThat(process(file).failed()).containsExactly(
+                new FailedDocument(file, "IllegalStateException"));
+    }
+
     private BatchResult process(String... files) {
+        return process(new PathValidationService(), files);
+    }
+
+    private BatchResult process(PathValidationService validation, String... files) {
         Pipeline pipeline = new Pipeline(new ArrayList<>(List.of(
                 new PdfParsingStep(),
                 new CapitalizedWordsStep())));
 
         return new DocumentBatchService(
                 pipeline,
-                new PathValidationService(),
+                validation,
                 new KeywordMergeService(),
                 new KeywordLocationService())
                 .process(List.of(files), "quality");
@@ -176,6 +228,15 @@ class DocumentBatchServiceTest {
 
             if (ctx.getText().contains("ECHEC")) {
                 throw new KeywordException("LLM refinement failed", new java.net.ConnectException());
+            }
+
+            if (ctx.getText().contains("ERREUR")) {
+                throw new IllegalStateException(" ");
+            }
+
+            if (ctx.getText().contains("ABSENT")) {
+                ctx.setKeywords(List.of("introuvable"));
+                return ctx;
             }
 
             ctx.setKeywords(List.of(ctx.getText().split("[^\\p{L}]+")).stream()

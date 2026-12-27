@@ -80,6 +80,12 @@ class KeywordLocationServiceTest {
         assertThat(findPages("l'énergie solaire", page)).containsExactly(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "C++", "C#", "open-source" })
+    void keepsSpecialCharactersInsideWords(String keyword) {
+        assertThat(findPages(keyword, "C seul", "Du " + keyword + " ici")).containsExactly(2);
+    }
+
     @Test
     void returnsSortedPagesWithoutDuplicates() {
         assertThat(findPages("silicium", "silicium, silicium", "verre", "silicium", "du silicium"))

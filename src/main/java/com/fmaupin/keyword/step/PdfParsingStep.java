@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.pipeline.PipelineStep;
+import com.itextpdf.commons.exceptions.ITextException;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfPage;
 import com.itextpdf.kernel.pdf.PdfReader;
@@ -74,7 +75,7 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
                 PdfDocument doc = new PdfDocument(reader)) {
 
             rawPages = extractPages(doc);
-        } catch (IOException e) {
+        } catch (IOException | ITextException e) {
             throw new KeywordException("Failed to parse PDF", e);
         }
 
@@ -138,7 +139,7 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
         return normalized.trim();
     }
 
-    private void warnAboutCorruptedText(String text) {
+    void warnAboutCorruptedText(String text) {
         // Unicode wildcard
         // → usually indicates an already corrupted extraction
         if (text.indexOf('\uFFFD') >= 0) {

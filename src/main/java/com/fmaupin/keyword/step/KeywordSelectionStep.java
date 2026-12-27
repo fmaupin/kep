@@ -87,15 +87,12 @@ public class KeywordSelectionStep implements PipelineStep<ProcessingContext, Pro
                         return ctx;
                 }
 
-                if (embeddings == null
-                                || embeddings.size() != candidates.size()) {
+                if (embeddings.size() != candidates.size()) {
                         throw new IllegalStateException(
                                         "Candidate/embedding size mismatch: candidates="
                                                         + candidates.size()
                                                         + ", embeddings="
-                                                        + (embeddings == null
-                                                                        ? 0
-                                                                        : embeddings.size()));
+                                                        + embeddings.size());
                 }
 
                 /*

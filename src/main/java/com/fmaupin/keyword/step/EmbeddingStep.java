@@ -21,7 +21,6 @@
 
 package com.fmaupin.keyword.step;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -31,6 +30,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -51,23 +52,20 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class EmbeddingStep implements PipelineStep<ProcessingContext, ProcessingContext> {
 
-    private static final String OLLAMA_URL = "http://localhost:11434/api/embed";
-
-    private final HttpClient client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(2))
-            .build();
-
-    private final ObjectMapper mapper = new ObjectMapper();
-    private final DiskCache cache;
-
     private static final int BATCH_SIZE = 8;
 
-    public EmbeddingStep() {
-        try {
-            this.cache = new DiskCache();
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to initialize DiskCache", e);
-        }
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final HttpClient client;
+    private final DiskCache cache;
+    private final URI uri;
+
+    public EmbeddingStep(
+            HttpClient client,
+            DiskCache cache,
+            @Value("${ollama.base-url:http://localhost:11434}") String baseUrl) {
+        this.client = client;
+        this.cache = cache;
+        this.uri = URI.create(baseUrl + "/api/embed");
     }
 
     @Override
@@ -138,7 +136,7 @@ public class EmbeddingStep implements PipelineStep<ProcessingContext, Processing
                     "input", texts));
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(OLLAMA_URL))
+                    .uri(uri)
                     .timeout(Duration.ofSeconds(60))
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .header("Content-Type", "application/json")

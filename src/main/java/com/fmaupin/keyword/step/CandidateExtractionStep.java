@@ -21,10 +21,8 @@
 
 package com.fmaupin.keyword.step;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -174,17 +172,11 @@ public class CandidateExtractionStep
     }
 
     static {
-        try {
-            stopWordsFr = loadFile("/fr/stopwords.txt");
-            stopWordsEn = loadFile("/en/stopwords.txt");
+        stopWordsFr = loadFile("/fr/stopwords.txt");
+        stopWordsEn = loadFile("/en/stopwords.txt");
 
-            genericTermsFr = loadFile("/fr/generic-terms.txt");
-            genericTermsEn = loadFile("/en/generic-terms.txt");
-        } catch (IOException e) {
-            throw new IllegalStateException(
-                    "Error loading candidate extraction step resources",
-                    e);
-        }
+        genericTermsFr = loadFile("/fr/generic-terms.txt");
+        genericTermsEn = loadFile("/en/generic-terms.txt");
     }
 
     @Override
@@ -244,29 +236,39 @@ public class CandidateExtractionStep
     // =========================================================
 
     @SuppressWarnings("null")
-    private static Set<String> loadFile(
-            String resource)
-            throws IOException {
-        try (InputStream input = CandidateExtractionStep.class
-                .getResourceAsStream(resource)) {
-            if (input == null) {
-                log.error(
-                        "Resource not found: {}. Using empty set.",
-                        resource);
+    static Set<String> loadFile(
+            String resource) {
+        InputStream input = CandidateExtractionStep.class
+                .getResourceAsStream(resource);
 
-                return Collections.emptySet();
-            }
+        if (input == null) {
+            log.error(
+                    "Resource not found: {}. Using empty set.",
+                    resource);
 
-            return new BufferedReader(
-                    new InputStreamReader(
-                            input,
-                            StandardCharsets.UTF_8))
+            return Collections.emptySet();
+        }
+
+        return readTerms(input);
+    }
+
+    @SuppressWarnings("null")
+    static Set<String> readTerms(
+            InputStream input) {
+        try (input) {
+            return new String(
+                    input.readAllBytes(),
+                    StandardCharsets.UTF_8)
                     .lines()
                     .map(String::trim)
                     .filter(line -> !line.isEmpty())
                     .map(line -> line.toLowerCase(Locale.ROOT))
                     .collect(
                             Collectors.toUnmodifiableSet());
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                    "Error loading candidate extraction step resources",
+                    e);
         }
     }
 
@@ -280,7 +282,7 @@ public class CandidateExtractionStep
         };
     }
 
-    private Set<String> resolveGenericTerms(
+    Set<String> resolveGenericTerms(
             String language) {
         return switch (language.toLowerCase(Locale.ROOT)) {
             case "fr" -> genericTermsFr;
@@ -617,8 +619,7 @@ public class CandidateExtractionStep
     private boolean isInvalidCandidatePos(
             PosCategory pos) {
         return PosTagging.isVerb(pos)
-                || PosTagging.isFunctionWord(pos)
-                || pos == PosCategory.AUX;
+                || PosTagging.isFunctionWord(pos);
     }
 
     // =========================================================
@@ -718,7 +719,7 @@ public class CandidateExtractionStep
      * Returns true when a hard punctuation boundary exists
      * between token index left and token index right.
      */
-    private boolean hasHardBoundary(
+    boolean hasHardBoundary(
             List<Token> tokens,
             int left,
             int right) {
@@ -824,7 +825,7 @@ public class CandidateExtractionStep
     // =========================================================
 
     @SuppressWarnings("null")
-    private List<CandidateStats> topCandidateStats(
+    List<CandidateStats> topCandidateStats(
             Set<String> genericTerms,
             Map<String, CandidateStats> candidates,
             int limit) {
@@ -947,7 +948,7 @@ public class CandidateExtractionStep
      * × frequency penalty
      * × specificity bonus
      */
-    private double score(
+    double score(
             CandidateStats candidate) {
         /*
          * Logarithmic frequency.
@@ -1107,7 +1108,6 @@ public class CandidateExtractionStep
         return Arrays.stream(
                 normalize(term)
                         .split(" "))
-                .filter(token -> !token.isBlank())
                 .toList();
     }
 
