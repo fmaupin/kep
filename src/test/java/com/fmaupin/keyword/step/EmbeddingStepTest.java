@@ -111,6 +111,13 @@ class EmbeddingStepTest {
     }
 
     @Test
+    void acceptsValuesWithoutDecimals() throws IOException, InterruptedException, KeywordException {
+        HttpClient integers = OllamaStub.clientReturning(200, "{\"embeddings\":[[0, 0.5, -1]]}");
+
+        assertThat(embed(integers, List.of("wind"))).singleElement().isEqualTo(new float[] { 0f, 0.5f, -1f });
+    }
+
+    @Test
     void failsWhenTheAnswerHasNoEmbeddings() throws IOException, InterruptedException {
         HttpClient failing = OllamaStub.clientReturning(404, "{\"error\":\"model not found\"}");
 
