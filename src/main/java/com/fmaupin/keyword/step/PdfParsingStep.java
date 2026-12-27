@@ -39,6 +39,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * This class is responsible for parsing PDF documents and extracting their text
@@ -67,18 +69,21 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
             throw new KeywordException("Empty PDF input stream");
         }
 
-        String content;
+        List<String> rawPages;
         try (PdfReader reader = new PdfReader(new ByteArrayInputStream(data));
                 PdfDocument doc = new PdfDocument(reader)) {
 
-            content = extractText(doc);
+            rawPages = extractPages(doc);
         } catch (IOException e) {
             throw new KeywordException("Failed to parse PDF", e);
         }
 
-        content = normalizeExtractedText(content);
+        String content = normalizeText(joinPages(rawPages));
+
+        warnAboutCorruptedText(content);
 
         ctx.setText(content);
+        ctx.setPages(rawPages.stream().map(this::normalizeText).toList());
 
         ctx.setLanguage(detectLanguage(content));
         log.info("Detected language: " + ctx.getLanguage());
@@ -88,44 +93,36 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
         return ctx;
     }
 
-    private String extractText(PdfDocument doc) {
-        StringBuilder text = new StringBuilder();
+    private List<String> extractPages(PdfDocument doc) {
+        List<String> pages = new ArrayList<>();
         int numberOfPages = doc.getNumberOfPages();
 
         for (int pageNum = 1; pageNum <= numberOfPages; pageNum++) {
             PdfPage page = doc.getPage(pageNum);
-            String pageText = PdfTextExtractor.getTextFromPage(page);
 
-            text.append(pageText).append("\n");
+            pages.add(PdfTextExtractor.getTextFromPage(page));
+        }
+
+        return pages;
+    }
+
+    private String joinPages(List<String> pages) {
+        StringBuilder text = new StringBuilder();
+
+        for (String page : pages) {
+            text.append(page).append("\n");
         }
 
         return text.toString();
     }
 
-    private String normalizeExtractedText(String text) {
-        if (text == null || text.isEmpty()) {
-            return text;
-        }
-
+    private String normalizeText(String text) {
         String normalized = java.text.Normalizer.normalize(
                 text,
                 java.text.Normalizer.Form.NFC);
 
         // BOM ?
         normalized = normalized.replace("\uFEFF", "");
-
-        // Unicode wildcard
-        // → usually indicates an already corrupted extraction
-        if (normalized.indexOf('\uFFFD') >= 0) {
-            log.warn(
-                    "PDF extraction contains replacement characters (U+FFFD)");
-        }
-
-        // Detection of frequent encoding artifacts
-        if (containsEncodingArtifacts(normalized)) {
-            log.warn(
-                    "Possible PDF text encoding corruption detected");
-        }
 
         // Cleaning up unnecessary Unicode spaces
         normalized = normalized
@@ -134,6 +131,21 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
                 .replaceAll("\\n{3,}", "\n\n");
 
         return normalized.trim();
+    }
+
+    private void warnAboutCorruptedText(String text) {
+        // Unicode wildcard
+        // → usually indicates an already corrupted extraction
+        if (text.indexOf('\uFFFD') >= 0) {
+            log.warn(
+                    "PDF extraction contains replacement characters (U+FFFD)");
+        }
+
+        // Detection of frequent encoding artifacts
+        if (containsEncodingArtifacts(text)) {
+            log.warn(
+                    "Possible PDF text encoding corruption detected");
+        }
     }
 
     private boolean containsEncodingArtifacts(String text) {

@@ -2,7 +2,7 @@
 
 Its responsibility is to transform the raw PDF input stream into a normalized textual representation and determine the document language.
 
-The resulting text and language are stored in the shared `ProcessingContext` for all subsequent pipeline steps.
+The resulting text, the text of each page and the language are stored in the shared `ProcessingContext` for all subsequent pipeline steps.
 
 **Main responsibilities**
 * Read the complete PDF from the input InputStream.
@@ -12,7 +12,7 @@ The resulting text and language are stored in the shared `ProcessingContext` for
 * Normalize the extracted Unicode text.
 * Detect common PDF text-encoding corruption patterns.
 * Detect the document language using Apache Tika / Optimaize.
-* Store the extracted text and detected language in the ProcessingContext.
+* Store the extracted text, the text of each page and the detected language in the ProcessingContext.
 * Measure the execution time through the pipeline benchmark mechanism.
 * Convert low-level I/O and PDF parsing failures into the application's KeywordException.
 
@@ -41,6 +41,8 @@ PDF
 ```
 
 The extracted text from each page is concatenated into a single document-level string. A newline is inserted between pages to preserve a basic page boundary in the resulting text.
+
+The text of each page is also kept separately, with the same normalization. `KeywordLocationStep` uses it to find the pages on which each keyword appears.
 
 The step therefore does not attempt to preserve the original PDF layout, typography, tables, images, or visual structure. Its purpose is specifically to produce a plain-text representation suitable for downstream NLP processing.
 
@@ -135,6 +137,7 @@ Language detection
    ↓
 ProcessingContext
    ├── text
+   ├── pages
    └── language
 ```
 
@@ -153,7 +156,7 @@ ProcessingContext
 | Error abstraction        | `KeywordException`                         |
 | Resource management      | Try-with-resources                         |
 | Benchmarking             | `ProcessingContext.getBenchmark()`         |
-| Output                   | Normalized text + detected language        |
+| Output                   | Normalized text, text per page, language   |
 
 **Design considerations**
 

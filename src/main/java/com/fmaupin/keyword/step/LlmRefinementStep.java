@@ -27,11 +27,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -132,14 +132,7 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
             List<String> refined = mapper.readValue(cleanedJson, new TypeReference<List<String>>() {
             });
 
-            Set<String> originalWords = top.stream()
-                    .flatMap(k -> Arrays.stream(k.split("\\s+")))
-                    .map(String::toLowerCase)
-                    .collect(Collectors.toSet());
-
-            List<String> validated = refined.stream()
-                    .filter(k -> isComposedOfOriginalWords(k, originalWords))
-                    .toList();
+            List<String> validated = keepSubmittedKeywords(refined, top);
 
             ctx.setKeywords(validated.isEmpty() ? top : validated);
         } catch (IOException e) {
@@ -165,13 +158,36 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
         throw new KeywordException("No JSON array found in LLM response: " + input);
     }
 
-    private boolean isComposedOfOriginalWords(String keyword, Set<String> originalWords) {
-        String[] parts = keyword.toLowerCase().split("\\s+");
-        for (String part : parts) {
-            if (!originalWords.contains(part)) {
-                return false;
+    /**
+     * Keeps only the keywords that were submitted to the LLM, in the order
+     * returned by the LLM and without duplicates. Case and spacing are ignored; the
+     * submitted form is kept.
+     *
+     * An expression made up by the LLM is rejected, even if all its words come from
+     * the submitted list: it may not appear in the document.
+     */
+    static List<String> keepSubmittedKeywords(List<String> returned, List<String> submitted) {
+        Map<String, String> remaining = new HashMap<>();
+        submitted.forEach(keyword -> remaining.put(normalize(keyword), keyword));
+
+        List<String> kept = new ArrayList<>();
+
+        for (String keyword : returned) {
+            String match = keyword == null ? null : remaining.remove(normalize(keyword));
+
+            if (match != null) {
+                kept.add(match);
+            } else {
+                log.warn("LLM keyword ignored (duplicate or not in the submitted list): {}", keyword);
             }
         }
-        return true;
+
+        return kept;
+    }
+
+    private static String normalize(String keyword) {
+        return keyword.trim()
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ");
     }
 }

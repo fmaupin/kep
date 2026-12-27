@@ -13,7 +13,7 @@ The step performs the following operations:
 * Build a constrained prompt for the LLM.
 * Send the request to a local Ollama instance.
 * Parse the LLM response as a JSON array.
-* Validate the returned keywords against the original candidate vocabulary.
+* Validate the returned keywords against the submitted keywords.
 * Replace the selected keywords with the validated LLM output.
 * Fall back to the original keywords if the LLM produces no valid result.
 
@@ -128,40 +128,26 @@ List<String>
 
 Because an LLM cannot be assumed to follow the prompt perfectly, the generated keywords are validated before being accepted.
 
-The validation builds a vocabulary containing all individual words appearing in the original top-10 candidates:
+A returned keyword is accepted only if it is one of the keywords submitted to the LLM:
 
 ```
-Set<String> originalWords = top.stream()
-        .flatMap(k -> Arrays.stream(k.split("\\s+")))
-        .map(String::toLowerCase)
-        .collect(Collectors.toSet());
+List<String> validated = keepSubmittedKeywords(refined, top);
 ```
 
-Each returned keyword is then checked using:
+* The whole expression is compared, not its individual words.
+* Case and spacing are ignored, and the submitted form is kept.
+* Duplicates are removed.
+* The order returned by the LLM is preserved.
+* Ignored keywords are logged as warnings.
+
+For example, if the submitted keywords contain:
 
 ```
-isComposedOfOriginalWords(...)
+solar module
+photovoltaic solar
 ```
 
-A generated keyword is accepted only if every word composing it already exists in the original candidate vocabulary.
-
-For example, if the original candidates contain:
-
-```
-machine learning
-machine learning algorithm
-deep learning
-```
-
-the LLM cannot introduce:
-
-```
-artificial intelligence
-```
-
-because artificial and intelligence do not exist in the original vocabulary.
-
-This provides an additional safeguard against hallucinated terminology.
+the LLM can introduce neither `wind turbine` nor `photovoltaic solar module`. The second one only uses submitted words, but the expression may not appear in the document, so no page could be associated with it.
 
 **Fallback behavior**
 
@@ -188,7 +174,7 @@ Selected keywords
  JSON array
        │
        ▼
-Vocabulary validation
+Submitted keyword check
        │
        ├── valid results ──► refined keywords
        │
@@ -244,7 +230,7 @@ This makes the potentially expensive LLM inference time measurable independently
 | Streaming                | Disabled                       |
 | Input size               | Maximum 10 keywords            |
 | Expected output          | JSON array of strings          |
-| Output validation        | Original-word vocabulary check |
+| Output validation        | Submitted keyword check        |
 | Hallucination protection | Yes                            |
 | Fallback                 | Original top-10 keywords       |
 | HTTP timeout             | 120 seconds                    |

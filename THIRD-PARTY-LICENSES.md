@@ -18,6 +18,7 @@ terms.
 | Apache Tika Core | `org.apache.tika:tika-core` | 3.3.1 | Apache-2.0 | |
 | Apache Tika language detection (Optimaize) | `org.apache.tika:tika-langdetect-optimaize` | 3.3.1 | Apache-2.0 | Brings `com.optimaize.languagedetector:language-detector` 0.6 (Apache-2.0) |
 | Apache OpenNLP Tools | `org.apache.opennlp:opennlp-tools` | 2.5.11 | Apache-2.0 | |
+| Spring Boot Starter Test | `org.springframework.boot:spring-boot-starter-test` | 3.5.16 | Apache-2.0 | Test scope only; excluded from the executable jar |
 
 ## Transitive dependencies
 
