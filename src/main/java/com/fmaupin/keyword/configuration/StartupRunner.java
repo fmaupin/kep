@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.fmaupin.keyword.helper.KeywordFormatter;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.pipeline.Pipeline;
 import com.fmaupin.keyword.service.PathValidationService;
@@ -53,13 +54,14 @@ public class StartupRunner {
                 context.setMode(mode);
 
                 if (filePath != null) {
-                    Path path = Path.of(filePath);
+                    Path path = Path.of(filePath).toAbsolutePath().normalize();
 
                     validateInputFile(path, pathValidationService);
 
+                    context.setDocumentPath(path.toString());
                     context.setInputStream(Files.newInputStream(path));
 
-                    log.info("==== PDF FILE: {}", path.toAbsolutePath() + " ====");
+                    log.info("==== PDF FILE: {}", path + " ====");
                 }
 
                 log.info("==== MODE: " + context.getMode() + " ====");
@@ -71,7 +73,9 @@ public class StartupRunner {
 
                 // log results
                 log.info("\n==== KEYWORDS ====");
-                result.getKeywords().forEach(log::info);
+                result.getLocatedKeywords().stream()
+                        .flatMap(keyword -> KeywordFormatter.format(keyword).stream())
+                        .forEach(log::info);
 
                 log.info("\n==== STEPS BENCHMARK ====");
                 context.getBenchmark().print();
@@ -117,7 +121,7 @@ public class StartupRunner {
     }
 
     private void validateInputFile(Path path, PathValidationService pathValidationService) throws IOException {
-        if (!pathValidationService.isValidPath(path.toAbsolutePath().toString())) {
+        if (!pathValidationService.isValidPath(path.toString())) {
             throw new IllegalArgumentException(
                     "The path format is not correct: " + path);
         }

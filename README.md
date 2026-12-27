@@ -94,6 +94,9 @@ Hybrid semantic/lexical selection + MMR
 Optional LLM refinement
     │
     ▼
+Keyword location (document and pages)
+    │
+    ▼
 Final keywords
 ```
 
@@ -171,6 +174,9 @@ The pipeline currently consists of the following stages:
     -   Local `qwen2.5:7b` model through Ollama
     -   Redundancy and specificity filtering
     -   Output validation and fallback
+7.  **Keyword Location**
+    -   Word-by-word search of the final keywords in each page
+    -   Document path and page numbers of each keyword
 
 ------------------------------------------------------------------------
 
@@ -351,7 +357,15 @@ Available options:
 | `--mode=<fast\|quality>` | `fast`: no LLM call; `quality`: final LLM refinement | `fast` |
 
 The application processes the document through the complete pipeline and
-outputs the extracted keywords.
+outputs the extracted keywords, each with the absolute path of the document
+and the pages on which it appears:
+
+``` text
+énergie solaire | C:\documents\meteo.pdf | pages 1, 3, 4
+```
+
+Page numbers are positions in the PDF file: the first page is 1, whatever
+number is printed on it.
 
 ------------------------------------------------------------------------
 
@@ -408,7 +422,7 @@ ProcessingContext
        │
        ▼
 PdfParsingStep
-       │ text + language
+       │ text + text per page + language
        ▼
 ChunkingStep
        │ chunks
@@ -424,6 +438,9 @@ KeywordSelectionStep
        ▼
 LlmRefinementStep
        │ final keywords
+       ▼
+KeywordLocationStep
+       │ final keywords + document and pages
        ▼
 ProcessingContext
 ```
