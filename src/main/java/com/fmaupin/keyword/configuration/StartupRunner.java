@@ -21,17 +21,16 @@
 
 package com.fmaupin.keyword.configuration;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import com.fmaupin.keyword.helper.KeywordFormatter;
-import com.fmaupin.keyword.model.ProcessingContext;
-import com.fmaupin.keyword.pipeline.Pipeline;
-import com.fmaupin.keyword.service.PathValidationService;
+
+import com.fmaupin.keyword.helper.SynthesisFormatter;
+import com.fmaupin.keyword.model.BatchResult;
+import com.fmaupin.keyword.service.DocumentBatchService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -40,50 +39,27 @@ import lombok.extern.slf4j.Slf4j;
 public class StartupRunner {
 
     @Bean
-    CommandLineRunner runPipeline(Pipeline pipeline, PathValidationService pathValidationService) {
+    CommandLineRunner runPipeline(DocumentBatchService documentBatchService) {
         return args -> {
             long start = System.nanoTime();
 
             try {
                 // arguments parsing
                 String mode = resolveMode(args);
-                String filePath = resolveFilePath(args);
+                List<String> files = resolveFilePaths(args);
 
-                // context initialization
-                ProcessingContext context = new ProcessingContext();
-                context.setMode(mode);
+                log.info("==== MODE: {} ====", mode);
 
-                if (filePath != null) {
-                    Path path = Path.of(filePath).toAbsolutePath().normalize();
-
-                    validateInputFile(path, pathValidationService);
-
-                    context.setDocumentPath(path.toString());
-                    context.setInputStream(Files.newInputStream(path));
-
-                    log.info("==== PDF FILE: {}", path + " ====");
-                }
-
-                log.info("==== MODE: " + context.getMode() + " ====");
-
-                // pipeline execution
-                ProcessingContext result = pipeline.execute(context);
+                // documents processing
+                BatchResult result = documentBatchService.process(files, mode);
 
                 long durationMs = (System.nanoTime() - start) / 1_000_000;
 
-                // log results
-                log.info("\n==== KEYWORDS ====");
-                result.getLocatedKeywords().stream()
-                        .flatMap(keyword -> KeywordFormatter.format(keyword).stream())
-                        .forEach(log::info);
-
-                log.info("\n==== STEPS BENCHMARK ====");
-                context.getBenchmark().print();
-
-                log.info("\n==== GLOBAL BENCHMARK ====");
-                log.info("Total time: {} ms", durationMs);
+                SynthesisFormatter.format(result, durationMs).forEach(log::info);
+            } catch (IllegalArgumentException e) {
+                log.error("Invalid parameters: {}", e.getMessage());
             } catch (Exception e) {
-                log.error("Pipeline execution failed", e);
+                log.error("Execution failed", e);
             }
         };
     }
@@ -103,48 +79,31 @@ public class StartupRunner {
         return "fast";
     }
 
-    private String resolveFilePath(String[] args) {
+    /**
+     * Returns the value of each --file parameter, in the order of the parameters.
+     */
+    static List<String> resolveFilePaths(String[] args) {
+        List<String> files = new ArrayList<>();
+
         for (String arg : args) {
             if (arg.startsWith("--file=")) {
                 String file = arg.substring("--file=".length()).trim();
 
-                if (!file.isBlank()) {
-                    return file;
+                if (file.isBlank()) {
+                    throw new IllegalArgumentException(
+                            "Parameter --file cannot be empty");
                 }
 
-                throw new IllegalArgumentException(
-                        "Parameter --file cannot be empty");
+                files.add(file);
             }
         }
 
-        return null;
-    }
-
-    private void validateInputFile(Path path, PathValidationService pathValidationService) throws IOException {
-        if (!pathValidationService.isValidPath(path.toString())) {
+        if (files.isEmpty()) {
             throw new IllegalArgumentException(
-                    "The path format is not correct: " + path);
+                    "No document to process, use --file=<path> for each PDF document");
         }
 
-        if (!Files.exists(path)) {
-            throw new IllegalArgumentException(
-                    "Input file does not exist: " + path);
-        }
-
-        if (!Files.isRegularFile(path)) {
-            throw new IllegalArgumentException(
-                    "Input path is not a regular file: " + path);
-        }
-
-        if (!Files.isReadable(path)) {
-            throw new IllegalArgumentException(
-                    "Input file is not readable: " + path);
-        }
-
-        if (Files.size(path) == 0) {
-            throw new IllegalArgumentException(
-                    "Input PDF is empty: " + path);
-        }
+        return files;
     }
 
 }

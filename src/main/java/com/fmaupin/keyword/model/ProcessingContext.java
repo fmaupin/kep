@@ -35,7 +35,6 @@ import lombok.Setter;
 @Setter
 public class ProcessingContext {
     private InputStream inputStream;
-    private String documentPath;
 
     private String text;
     private List<String> pages;
@@ -46,7 +45,6 @@ public class ProcessingContext {
     private List<String> candidates;
 
     private List<String> keywords;
-    private List<LocatedKeyword> locatedKeywords;
 
     private String mode;
     private String language;

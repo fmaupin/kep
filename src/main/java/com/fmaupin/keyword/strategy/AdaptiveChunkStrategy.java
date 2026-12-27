@@ -63,34 +63,31 @@ public class AdaptiveChunkStrategy implements ChunkStrategy {
         }
 
         TextAnalysisResult analysis = textAnalysisService.analyzeText(content);
-        ChunkStrategy selectedStrategy;
         int targetSize;
 
         if (analysis.isHasStructuredFormat()) {
             log.info("Using paragraph strategy due to structured content");
-            selectedStrategy = paragraphStrategy;
+
+            return paragraphStrategy.split(content);
         } else {
             log.info("Using fixed size strategy with adaptive size");
-            selectedStrategy = fixedSizeStrategy;
 
             if (analysis.isDenseText()) {
                 targetSize = Math.min(maxSize, (int) (minSize * 1.5));
-                fixedSizeStrategy.setChunkSize(targetSize);
 
                 if (log.isDebugEnabled()) {
                     log.debug("Dense text detected, using larger chunk size: {}", targetSize);
                 }
             } else {
                 targetSize = Math.max(minSize, (int) (maxSize * 0.7));
-                fixedSizeStrategy.setChunkSize(targetSize);
 
                 if (log.isDebugEnabled()) {
                     log.debug("Light text detected, using smaller chunk size: {}", targetSize);
                 }
             }
-        }
 
-        return selectedStrategy.split(content);
+            return fixedSizeStrategy.split(content, targetSize);
+        }
     }
 
     @Override

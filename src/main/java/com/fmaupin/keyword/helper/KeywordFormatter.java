@@ -39,23 +39,40 @@ public final class KeywordFormatter {
     }
 
     /**
-     * Returns one line per document containing the keyword. The keyword is only
-     * displayed on the first line.
+     * Returns one line per document containing each keyword. A keyword is only
+     * displayed on its first line; the keyword column is aligned on the longest
+     * one.
      */
-    public static List<String> format(LocatedKeyword keyword) {
+    public static List<String> format(List<LocatedKeyword> keywords) {
+        int width = keywords.stream()
+                .mapToInt(keyword -> keyword.text().length())
+                .max()
+                .orElse(0);
+
+        return keywords.stream()
+                .flatMap(keyword -> format(keyword, width).stream())
+                .toList();
+    }
+
+    private static List<String> format(LocatedKeyword keyword, int width) {
+        String label = pad(keyword.text(), width);
+
         if (keyword.documents().isEmpty()) {
-            return List.of(keyword.text() + SEPARATOR + "page not found");
+            return List.of(label + SEPARATOR + "page not found");
         }
 
         List<String> lines = new ArrayList<>();
-        String label = keyword.text();
 
         for (DocumentPages document : keyword.documents()) {
             lines.add(label + SEPARATOR + document.path() + SEPARATOR + formatPages(document.pages()));
-            label = " ".repeat(keyword.text().length());
+            label = pad("", width);
         }
 
         return lines;
+    }
+
+    private static String pad(String text, int width) {
+        return text + " ".repeat(width - text.length());
     }
 
     private static String formatPages(List<Integer> pages) {

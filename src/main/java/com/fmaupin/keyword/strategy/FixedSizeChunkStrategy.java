@@ -35,30 +35,21 @@ public class FixedSizeChunkStrategy implements ChunkStrategy {
     @Value("${chunk.size:1000}")
     private int defaultChunkSize;
 
-    private int currentChunkSize;
-
-    public void setChunkSize(int size) {
-        this.currentChunkSize = size;
-    }
-
-    private int getChunkSize() {
-        return currentChunkSize > 0 ? currentChunkSize : defaultChunkSize;
-    }
-
     @Override
     public List<String> split(String content) {
+        return split(content, defaultChunkSize);
+    }
+
+    public List<String> split(String content, int chunkSize) {
         if (content == null || content.isEmpty()) {
             return List.of();
         }
-        return splitContent(content);
-    }
 
-    private List<String> splitContent(String content) {
         List<String> chunks = new ArrayList<>();
         int startIndex = 0;
 
         while (startIndex < content.length()) {
-            int endIndex = calculateChunkEndIndex(content, startIndex);
+            int endIndex = calculateChunkEndIndex(content, startIndex, chunkSize);
             chunks.add(content.substring(startIndex, endIndex).trim());
             startIndex = endIndex;
         }
@@ -66,8 +57,8 @@ public class FixedSizeChunkStrategy implements ChunkStrategy {
         return chunks;
     }
 
-    private int calculateChunkEndIndex(String content, int startIndex) {
-        int proposedEnd = Math.min(startIndex + getChunkSize(), content.length());
+    private int calculateChunkEndIndex(String content, int startIndex, int chunkSize) {
+        int proposedEnd = Math.min(startIndex + chunkSize, content.length());
 
         if (proposedEnd < content.length()) {
             int lastSpace = content.lastIndexOf(' ', proposedEnd);

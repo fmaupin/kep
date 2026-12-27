@@ -6,7 +6,7 @@ The resulting text, the text of each page and the language are stored in the sha
 
 **Main responsibilities**
 * Read the complete PDF from the input InputStream.
-* Validate that the input is not empty.
+* Validate that the input is not empty and that the PDF contains text.
 * Parse the PDF using iText 7.
 * Extract text from every PDF page.
 * Normalize the extracted Unicode text.
@@ -42,7 +42,7 @@ PDF
 
 The extracted text from each page is concatenated into a single document-level string. A newline is inserted between pages to preserve a basic page boundary in the resulting text.
 
-The text of each page is also kept separately, with the same normalization. `KeywordLocationStep` uses it to find the pages on which each keyword appears.
+The text of each page is also kept separately, with the same normalization. `KeywordLocationService` uses it to find the pages on which each keyword appears.
 
 The step therefore does not attempt to preserve the original PDF layout, typography, tables, images, or visual structure. Its purpose is specifically to produce a plain-text representation suitable for downstream NLP processing.
 
@@ -97,10 +97,11 @@ This provides a deterministic language value for downstream processing instead o
 
 The step converts low-level failures into domain-specific KeywordException instances.
 
-Two main failure cases are handled explicitly:
+Three main failure cases are handled explicitly:
 
 * Failure while reading the input stream
 * Failure while parsing the PDF
+* PDF without text, for example a scanned document: `No text found in PDF`
 
 This keeps PDF/I/O implementation details isolated from the rest of the pipeline.
 
