@@ -95,6 +95,8 @@ ctx.setChunks(...)
 
 The rest of the pipeline therefore remains independent of the chunking algorithm that was selected.
 
+Strategies keep no data from one document to the next. `AdaptiveChunkStrategy` passes the chunk size it has computed to `FixedSizeChunkStrategy` as a parameter, so the chunks of a document do not depend on the documents processed before it.
+
 **Fallback and error handling**
 
 For small documents, the step deliberately avoids structural analysis and falls back to `FIXED_SIZE`.

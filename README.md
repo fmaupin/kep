@@ -73,7 +73,7 @@ The pipeline progressively transforms the source document into a final
 keyword list:
 
 ``` text
-PDF document
+PDF documents, one after the other
     │
     ▼
 PDF text extraction + language detection
@@ -94,7 +94,10 @@ Hybrid semantic/lexical selection + MMR
 Optional LLM refinement
     │
     ▼
-Keyword location (document and pages)
+Merging of the keywords of all documents
+    │
+    ▼
+Keyword location (documents and pages)
     │
     ▼
 Final keywords
@@ -174,9 +177,13 @@ The pipeline currently consists of the following stages:
     -   Local `qwen2.5:7b` model through Ollama
     -   Redundancy and specificity filtering
     -   Output validation and fallback
-7.  **Keyword Location**
-    -   Word-by-word search of the final keywords in each page
-    -   Document path and page numbers of each keyword
+
+Once all the documents have been processed, their results are combined:
+
+7.  **Multiple Documents**
+    -   Common list of keywords, without duplicates
+    -   Word-by-word search of each keyword in the pages of all documents
+    -   Global synthesis, with the documents in error
 
 ------------------------------------------------------------------------
 
@@ -336,8 +343,8 @@ target/keyword-extractor-1.0.0.jar
 
 ## Command-line execution
 
-The application can then be launched with a PDF file, passed with the
-`--file` option:
+The application can then be launched with one or more PDF files, each passed
+with the `--file` option:
 
 ``` bash
 java -jar target/keyword-extractor-1.0.0.jar --file=sample.pdf
@@ -346,23 +353,37 @@ java -jar target/keyword-extractor-1.0.0.jar --file=sample.pdf
 A Windows example:
 
 ``` powershell
-java -jar target/keyword-extractor-1.0.0.jar --file="C:\documents\meteo.pdf"
+java -jar target/keyword-extractor-1.0.0.jar --file="C:\documents\meteo.pdf" --file="C:\documents\climat.pdf"
 ```
 
 Available options:
 
 | Option | Description | Default |
 |---|---|---|
-| `--file=<path>` | PDF document to process | none |
+| `--file=<path>` | PDF document to process; repeat the option for several documents | none (required) |
 | `--mode=<fast\|quality>` | `fast`: no LLM call; `quality`: final LLM refinement | `fast` |
 
-The application processes the document through the complete pipeline and
-outputs the extracted keywords, each with the absolute path of the document
-and the pages on which it appears:
+The documents are processed one after the other, in the order of the options.
+The result is a single list of keywords, common to all documents, each with the
+absolute path of the documents and the pages on which it appears. It is
+displayed in a synthesis at the end of the execution:
 
 ``` text
+==== SYNTHESIS ====
+Documents: 2 processed, 1 failed
+Failed: C:\documents\notes.pdf (Input file does not exist)
+
+==== KEYWORDS ====
 énergie solaire | C:\documents\meteo.pdf | pages 1, 3, 4
+                | C:\documents\climat.pdf | page 2
+effet de serre  | C:\documents\climat.pdf | pages 1, 5
+
+==== GLOBAL BENCHMARK ====
+Total time: 8450 ms
 ```
+
+A document in error is reported and does not prevent the others from being
+processed. A document given several times is processed once.
 
 Page numbers are positions in the PDF file: the first page is 1, whatever
 number is printed on it.
@@ -439,11 +460,12 @@ KeywordSelectionStep
 LlmRefinementStep
        │ final keywords
        ▼
-KeywordLocationStep
-       │ final keywords + document and pages
-       ▼
 ProcessingContext
 ```
+
+`DocumentBatchService` runs this pipeline once per document, each time with a
+new `ProcessingContext`. It then merges the keywords and locates them in all
+the documents.
 
 Each stage is implemented as a Spring component and ordered using
 Spring's `@Order` annotation.

@@ -80,6 +80,11 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
 
         String content = normalizeText(joinPages(rawPages));
 
+        if (content.isEmpty()) {
+            // e.g. scanned document
+            throw new KeywordException("No text found in PDF");
+        }
+
         warnAboutCorruptedText(content);
 
         ctx.setText(content);
