@@ -155,7 +155,8 @@ public class EmbeddingStep implements PipelineStep<ProcessingContext, Processing
             result = new ArrayList<>();
 
             for (Object o : embeddings) {
-                List<Double> raw = (List<Double>) o;
+                // a value without decimals is read as an integer
+                List<Number> raw = (List<Number>) o;
                 float[] vector = new float[raw.size()];
                 for (int i = 0; i < raw.size(); i++) {
                     vector[i] = raw.get(i).floatValue();

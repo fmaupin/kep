@@ -99,9 +99,28 @@ public class SectionChunkStrategy implements ChunkStrategy {
 
         // add the remaining content, never empty: it starts with the last header
         processSection(content.substring(lastIndex).trim(), currentSection, chunks, null);
+        addRemainingSection(currentSection, chunks);
 
         log.info("Split content into {} section-based chunks", chunks.size());
         return chunks;
+    }
+
+    /**
+     * The end of the document can be too small to make a chunk of its own: it is
+     * then added to the last chunk.
+     */
+    private void addRemainingSection(StringBuilder currentSection, List<String> chunks) {
+        if (currentSection.isEmpty()) {
+            return;
+        }
+
+        String remaining = currentSection.toString().trim();
+
+        if (chunks.isEmpty()) {
+            chunks.add(remaining);
+        } else {
+            chunks.add(chunks.removeLast() + DOUBLE_LINE_SEPARATOR + remaining);
+        }
     }
 
     private void processSection(String content, StringBuilder currentSection, List<String> chunks, String header) {

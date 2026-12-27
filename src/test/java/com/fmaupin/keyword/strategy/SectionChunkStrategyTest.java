@@ -76,6 +76,21 @@ class SectionChunkStrategyTest {
     }
 
     @Test
+    void addsTheEndOfTheDocumentToTheLastChunkWhenItIsTooSmall() {
+        List<String> chunks = strategy.split(
+                "Introduction of the document.\n1. Storage of the solar energy\n2. Wind");
+
+        assertThat(chunks).hasSize(2);
+        assertThat(chunks.getFirst()).isEqualTo("Introduction of the document.");
+        assertThat(chunks.getLast()).contains("1. Storage of the solar energy").endsWith("2. Wind");
+    }
+
+    @Test
+    void keepsDocumentBelowTheMinimumSize() {
+        assertThat(strategy.split("Solar energy")).containsExactly("Solar energy");
+    }
+
+    @Test
     void splitsLargeSectionByParagraphs() {
         String first = "The solar panels produce electricity.";
         String second = "The battery stores the electricity.";
