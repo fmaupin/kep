@@ -125,19 +125,12 @@ public class PosTaggerService {
             Map.entry("CD", PosCategory.NUM));
 
     public PosTaggerService() {
-        try {
-            this.taggers = Map.of(
-                    "fr", createTagger("/fr/pos-model.bin"),
-                    "en", createTagger("/en/pos-model.bin"));
-        } catch (IOException e) {
-            throw new IllegalStateException(
-                    "Unable to initialize POS taggers",
-                    e);
-        }
+        this.taggers = Map.of(
+                "fr", createTagger("/fr/pos-model.bin"),
+                "en", createTagger("/en/pos-model.bin"));
     }
 
-    private POSTaggerME createTagger(String resource)
-            throws IOException {
+    static POSTaggerME createTagger(String resource) {
         InputStream input = PosTaggerService.class
                 .getResourceAsStream(resource);
 
@@ -146,9 +139,17 @@ public class PosTaggerService {
                     "POS model not found: " + resource);
         }
 
+        return loadTagger(input);
+    }
+
+    static POSTaggerME loadTagger(InputStream input) {
         try (input) {
             POSModel model = new POSModel(input);
             return new POSTaggerME(model);
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                    "Unable to initialize POS taggers",
+                    e);
         }
     }
 

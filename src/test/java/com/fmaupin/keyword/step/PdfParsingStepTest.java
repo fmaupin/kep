@@ -23,14 +23,24 @@ package com.fmaupin.keyword.step;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import com.fmaupin.keyword.LogCaptor;
 import com.fmaupin.keyword.PdfFixtures;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.ProcessingContext;
+
+import ch.qos.logback.classic.Level;
 
 class PdfParsingStepTest {
 
@@ -49,9 +59,84 @@ class PdfParsingStepTest {
                 .hasMessage("No text found in PDF");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "sample-fr.pdf, fr, 2.1 Les panneaux solaires, énergie",
+            "sample-en.pdf, en, 2.1 The storage tank, rainwater" })
+    void readsTextAndLanguageOfSamples(String file, String language, String title, String word)
+            throws KeywordException, IOException {
+        try (InputStream input = getClass().getResourceAsStream("/pdf/" + file)) {
+            ProcessingContext ctx = parse(input);
+
+            assertThat(ctx.getLanguage()).isEqualTo(language);
+            assertThat(ctx.getPages()).hasSize(1);
+            assertThat(ctx.getText().lines()).contains(title);
+            assertThat(ctx.getText()).contains(word);
+        }
+    }
+
+    @Test
+    void usesEnglishWhenTheLanguageIsUncertain() throws KeywordException {
+        assertThat(parse("123 456").getLanguage()).isEqualTo("en");
+    }
+
+    @Test
+    void rejectsSampleWithoutText() throws IOException {
+        try (InputStream input = getClass().getResourceAsStream("/pdf/no-text.pdf")) {
+            assertThatThrownBy(() -> parse(input))
+                    .isInstanceOf(KeywordException.class)
+                    .hasMessage("No text found in PDF");
+        }
+    }
+
+    @Test
+    void rejectsEmptyInput() {
+        assertThatThrownBy(() -> parse(InputStream.nullInputStream()))
+                .isInstanceOf(KeywordException.class)
+                .hasMessage("Empty PDF input stream");
+    }
+
+    @Test
+    void rejectsFileThatIsNotPdf() {
+        assertThatThrownBy(() -> parse(new ByteArrayInputStream("not a PDF".getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(KeywordException.class)
+                .hasMessage("Failed to parse PDF");
+    }
+
+    @Test
+    void rejectsUnreadableInput() throws IOException {
+        InputStream input = mock(InputStream.class);
+        when(input.readAllBytes()).thenThrow(new IOException("unreadable"));
+
+        assertThatThrownBy(() -> parse(input))
+                .isInstanceOf(KeywordException.class)
+                .hasMessage("Failed to read PDF input stream");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "plain text, 0",
+            "´┐¢, 1",
+            "├, 1",
+            "┐, 1",
+            "Ã, 1",
+            "Â, 1",
+            "\uFFFD, 2" })
+    void warnsAboutCorruptedText(String text, int warnings) {
+        try (LogCaptor logs = new LogCaptor(PdfParsingStep.class, Level.INFO)) {
+            new PdfParsingStep().warnAboutCorruptedText(text);
+
+            assertThat(logs.messages(Level.WARN)).hasSize(warnings);
+        }
+    }
+
     private ProcessingContext parse(String... pages) throws KeywordException {
+        return parse(new ByteArrayInputStream(PdfFixtures.createPdf(pages)));
+    }
+
+    private ProcessingContext parse(InputStream input) throws KeywordException {
         ProcessingContext ctx = new ProcessingContext();
-        ctx.setInputStream(new ByteArrayInputStream(PdfFixtures.createPdf(pages)));
+        ctx.setInputStream(input);
 
         return new PdfParsingStep().process(ctx);
     }

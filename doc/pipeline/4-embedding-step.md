@@ -17,7 +17,7 @@ The step uses the local Ollama REST API:
 http://localhost:11434/api/embed
 ```
 
-with the `bge-m3` embedding model.
+with the `bge-m3` embedding model. The address of the server is configurable (`ollama.base-url`).
 
 The request contains a list of candidate terms:
 
@@ -105,6 +105,8 @@ if (cache.exists(key)) {
     toEmbed.add(chunk);
 }
 ```
+
+The cache directory is configurable (`cache.embeddings.directory`, `cache/embeddings` by default).
 
 The cache key is generated from the candidate text using `DiskCache.hash()`.
 

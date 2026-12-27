@@ -26,9 +26,10 @@ import java.nio.file.*;
 import java.security.*;
 
 public class DiskCache {
-    private final Path root = Path.of("cache/embeddings");
+    private final Path root;
 
-    public DiskCache() throws java.io.IOException {
+    public DiskCache(Path root) throws java.io.IOException {
+        this.root = root;
         Files.createDirectories(root);
     }
 

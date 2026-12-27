@@ -68,65 +68,33 @@ public class PathValidationService {
 
             String windowsPath = path.replace("/", "\\");
 
-            if (WINDOWS_PATH.matcher(windowsPath).matches() && checkWindowsComponentsLength(windowsPath)
-                    && hasFileName(windowsPath)) {
+            if (WINDOWS_PATH.matcher(windowsPath).matches() && checkWindowsComponentsLength(windowsPath)) {
                 return true;
             }
 
             String unixPath = path.replace("\\", "/");
 
-            return UNIX_PATH.matcher(unixPath).matches() && checkUnixComponentsLength(unixPath)
-                    && hasFileName(unixPath);
+            return UNIX_PATH.matcher(unixPath).matches();
         } catch (InvalidPathException e) {
             return false;
         }
     }
 
-    private boolean hasFileName(String path) {
-        String normalized = path.replace("\\", "/");
-        String[] parts = normalized.split("/");
-        String last = parts[parts.length - 1];
-
-        return last != null && !last.isEmpty();
-    }
-
     private boolean checkWindowsComponentsLength(String path) {
-        String[] parts = getPathComponents(path);
-
-        if (isUncPath(path)) {
-            return hasValidUncStructure(parts) && allComponentsValid(parts);
-        }
-
-        return allComponentsValid(parts);
-    }
-
-    private boolean isUncPath(String path) {
-        return path.startsWith(WINDOWS_SEPARATOR);
+        return allComponentsValid(getPathComponents(path));
     }
 
     private String[] getPathComponents(String path) {
         return path.substring(2).split(Pattern.quote("\\"));
     }
 
-    private boolean hasValidUncStructure(String[] parts) {
-        // UNC must have at least \\server\share\file
-        return parts.length >= 4;
-    }
-
     private boolean allComponentsValid(String[] parts) {
         for (String comp : parts) {
-            if (!comp.isEmpty() && comp.length() > MAX_COMPONENT_LENGTH) {
+            if (comp.length() > MAX_COMPONENT_LENGTH) {
                 return false;
             }
         }
 
         return true;
-    }
-
-    private boolean checkUnixComponentsLength(String path) {
-        String relative = path.startsWith("/") ? path.substring(1) : path;
-        String[] comps = relative.split("/");
-
-        return allComponentsValid(comps);
     }
 }

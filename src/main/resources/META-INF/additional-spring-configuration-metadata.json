@@ -1,6 +1,18 @@
 {
     "properties": [
         {
+            "name": "ollama.base-url",
+            "type": "java.lang.String",
+            "description": "Address of the local Ollama server",
+            "defaultValue": "http://localhost:11434"
+        },
+        {
+            "name": "cache.embeddings.directory",
+            "type": "java.lang.String",
+            "description": "Directory of the persistent embedding cache",
+            "defaultValue": "cache/embeddings"
+        },
+        {
             "name": "chunk.analysis.min-content-size",
             "type": "java.lang.String",
             "description": "A description for 'chunk.analysis.min-content-size'"

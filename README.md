@@ -329,6 +329,9 @@ From the project root:
 mvn clean package
 ```
 
+This runs the tests first: no JAR is produced if one of them fails, and
+`-DskipTests` and `-Dmaven.test.skip=true` are rejected.
+
 The resulting JAR is generated under:
 
 ``` text
@@ -340,6 +343,19 @@ For example:
 ``` text
 target/keyword-extractor-1.0.0.jar
 ```
+
+## Tests
+
+The tests need neither Ollama nor any other service.
+
+``` bash
+mvn test      # tests only
+mvn verify    # tests, coverage report and coverage threshold (100 %)
+```
+
+The coverage report is generated in `target/site/jacoco/index.html`. The PDF
+documents used by the tests are described in
+[`src/test/resources/pdf/README.md`](src/test/resources/pdf/README.md).
 
 ## Command-line execution
 
@@ -381,6 +397,13 @@ effet de serre  | C:\documents\climat.pdf | pages 1, 5
 ==== GLOBAL BENCHMARK ====
 Total time: 8450 ms
 ```
+
+Two settings of `application.yml` can also be given on the command line:
+
+| Setting | Description | Default |
+|---|---|---|
+| `--ollama.base-url=<url>` | Address of the Ollama server | `http://localhost:11434` |
+| `--cache.embeddings.directory=<path>` | Directory of the embedding cache | `cache/embeddings` |
 
 A document in error is reported and does not prevent the others from being
 processed. A document given several times is processed once.

@@ -27,12 +27,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import com.fmaupin.keyword.LogCaptor;
+import com.fmaupin.keyword.model.BatchResult;
 import com.fmaupin.keyword.service.DocumentBatchService;
+
+import ch.qos.logback.classic.Level;
 
 class StartupRunnerTest {
 
@@ -63,6 +70,32 @@ class StartupRunnerTest {
         new StartupRunner().runPipeline(service).run("--file=a.pdf", "--file=");
 
         verify(service, never()).process(any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "--mode=quality, quality", "--mode=, fast", "--other, fast" })
+    void displaysTheSynthesisOfTheRequestedMode(String argument, String mode) throws Exception {
+        DocumentBatchService service = mock(DocumentBatchService.class);
+        when(service.process(List.of("a.pdf"), mode)).thenReturn(new BatchResult(1, List.of(), List.of()));
+
+        try (LogCaptor logs = new LogCaptor(StartupRunner.class, Level.INFO)) {
+            new StartupRunner().runPipeline(service).run("--file=a.pdf", argument);
+
+            assertThat(logs.messages(Level.INFO)).contains(
+                    "==== MODE: " + mode + " ====", "Documents: 1 processed, 0 failed");
+        }
+    }
+
+    @Test
+    void logsUnexpectedError() throws Exception {
+        DocumentBatchService service = mock(DocumentBatchService.class);
+        when(service.process(any(), any())).thenThrow(new IllegalStateException("failure"));
+
+        try (LogCaptor logs = new LogCaptor(StartupRunner.class, Level.INFO)) {
+            new StartupRunner().runPipeline(service).run("--file=a.pdf");
+
+            assertThat(logs.messages(Level.ERROR)).containsExactly("Execution failed");
+        }
     }
 
     private List<String> resolve(String... args) {

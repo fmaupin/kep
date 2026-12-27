@@ -57,6 +57,8 @@ The step communicates with a locally running Ollama server using the /api/genera
 http://localhost:11434/api/generate
 ```
 
+The address of the server is configurable (`ollama.base-url`).
+
 The configured model is:
 
 ```

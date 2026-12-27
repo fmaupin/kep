@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -53,12 +54,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Slf4j
 public class LlmRefinementStep implements PipelineStep<ProcessingContext, ProcessingContext> {
 
-    private static final String OLLAMA_URL = "http://localhost:11434/api/generate";
-
-    private final HttpClient client = HttpClient.newBuilder()
-            .build();
-
     private final ObjectMapper mapper = new ObjectMapper();
+    private final HttpClient client;
+    private final URI uri;
+
+    public LlmRefinementStep(
+            HttpClient client,
+            @Value("${ollama.base-url:http://localhost:11434}") String baseUrl) {
+        this.client = client;
+        this.uri = URI.create(baseUrl + "/api/generate");
+    }
 
     @SuppressWarnings("null")
     @Override
@@ -107,7 +112,7 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
                     "stream", false));
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(OLLAMA_URL))
+                    .uri(uri)
                     .timeout(Duration.ofSeconds(120))
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .header("Content-Type", "application/json")

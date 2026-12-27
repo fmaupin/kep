@@ -4,6 +4,13 @@ spring:
   application:
     name: "keywpord-app"
 
+ollama:
+  base-url: http://localhost:11434  # address of the local Ollama server
+
+cache:
+  embeddings:
+    directory: cache/embeddings  # directory of the persistent embedding cache
+
 chunk:
   size: 1000  # size of the chunks in characters for the FIXED_SIZE policy
   min-paragraph-size: 100
