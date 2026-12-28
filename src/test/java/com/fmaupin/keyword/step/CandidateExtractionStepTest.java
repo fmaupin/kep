@@ -331,7 +331,7 @@ class CandidateExtractionStepTest {
         Arrays.stream(candidates).forEach(candidate -> byTerm.put(candidate.getTerm(), candidate));
 
         return step.topCandidateStats(Set.of("generic"), byTerm, 50).stream()
-                .map(CandidateStats::getTerm)
+                .map(stats -> stats.getTerm())
                 .toList();
     }
 }

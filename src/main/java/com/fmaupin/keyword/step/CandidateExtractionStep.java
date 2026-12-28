@@ -235,7 +235,6 @@ public class CandidateExtractionStep
     // Resources
     // =========================================================
 
-    @SuppressWarnings("null")
     static Set<String> loadFile(
             String resource) {
         InputStream input = CandidateExtractionStep.class

@@ -30,6 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.fmaupin.keyword.enumeration.ChunkStrategyTypeEnum;
 
+@SuppressWarnings("null")
 class FixedSizeChunkStrategyTest {
 
     private final FixedSizeChunkStrategy strategy = new FixedSizeChunkStrategy();
