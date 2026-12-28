@@ -46,7 +46,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.BatchResult;
 import com.fmaupin.keyword.model.DocumentPages;
-import com.fmaupin.keyword.model.LocatedKeyword;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.service.DocumentBatchService;
 import com.fmaupin.keyword.step.ChunkingStep;
@@ -173,7 +172,7 @@ class PipelineIntegrationTest {
     }
 
     private List<String> texts(BatchResult result) {
-        return result.keywords().stream().map(LocatedKeyword::text).toList();
+        return result.keywords().stream().map(keyword -> keyword.text()).toList();
     }
 
     private List<String> stopWords(String language) throws URISyntaxException, IOException {

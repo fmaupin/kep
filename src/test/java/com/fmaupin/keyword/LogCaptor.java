@@ -51,7 +51,7 @@ public final class LogCaptor implements AutoCloseable {
     public List<String> messages(Level level) {
         return appender.list.stream()
                 .filter(event -> event.getLevel() == level)
-                .map(ILoggingEvent::getFormattedMessage)
+                .map(event -> event.getFormattedMessage())
                 .toList();
     }
 

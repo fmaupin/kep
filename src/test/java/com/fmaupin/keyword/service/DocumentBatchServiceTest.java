@@ -88,7 +88,7 @@ class DocumentBatchServiceTest {
         process(createDocument("first.pdf", "Le VERRE."), createDocument("second.pdf", "Le BOIS."));
 
         assertThat(contexts).hasSize(2).doesNotHaveDuplicates();
-        assertThat(contexts).extracting(ProcessingContext::getMode).containsOnly("quality");
+        assertThat(contexts).extracting(context -> context.getMode()).containsOnly("quality");
     }
 
     @Test
@@ -110,7 +110,7 @@ class DocumentBatchServiceTest {
                 new FailedDocument(empty, "Input PDF is empty"),
                 new FailedDocument(withoutText, "No text found in PDF"),
                 new FailedDocument(directory.toString(), "Input path is not a regular file"));
-        assertThat(result.keywords()).extracting(LocatedKeyword::text).containsExactly("VERRE", "BOIS");
+        assertThat(result.keywords()).extracting(keyword -> keyword.text()).containsExactly("VERRE", "BOIS");
     }
 
     @Test

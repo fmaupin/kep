@@ -65,7 +65,6 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
         this.uri = URI.create(baseUrl + "/api/generate");
     }
 
-    @SuppressWarnings("null")
     @Override
     public ProcessingContext process(ProcessingContext ctx) throws KeywordException {
         if (!"quality".equalsIgnoreCase(ctx.getMode())) {
