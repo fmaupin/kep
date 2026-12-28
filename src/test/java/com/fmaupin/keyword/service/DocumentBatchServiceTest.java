@@ -205,7 +205,7 @@ class DocumentBatchServiceTest {
 
     private BatchResult process(PathValidationService validation, String... files) {
         Pipeline pipeline = new Pipeline(new ArrayList<>(List.of(
-                new PdfParsingStep(),
+                new PdfParsingStep(new ParagraphService(1.3)),
                 new CapitalizedWordsStep())));
 
         return new DocumentBatchService(

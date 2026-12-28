@@ -39,6 +39,7 @@ import com.fmaupin.keyword.configuration.ChunkAnalysisProperties;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.service.DocumentAnalysisService;
+import com.fmaupin.keyword.service.ParagraphService;
 import com.fmaupin.keyword.service.PosTaggerService;
 import com.fmaupin.keyword.service.TextAnalysisService;
 import com.fmaupin.keyword.strategy.AdaptiveChunkStrategy;
@@ -55,7 +56,7 @@ import com.fmaupin.keyword.strategy.SectionChunkStrategy;
         ChunkAnalysisProperties.class, DocumentAnalysisService.class, TextAnalysisService.class,
         PosTaggerService.class, AdaptiveChunkStrategy.class, FixedSizeChunkStrategy.class,
         ParagraphChunkStrategy.class, SectionChunkStrategy.class,
-        PdfParsingStep.class, ChunkingStep.class, CandidateExtractionStep.class })
+        ParagraphService.class, PdfParsingStep.class, ChunkingStep.class, CandidateExtractionStep.class })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class DocumentIndependenceTest {
 

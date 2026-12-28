@@ -28,14 +28,16 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import com.fmaupin.keyword.exceptions.KeywordException;
+import com.fmaupin.keyword.helper.PageTextExtractor;
+import com.fmaupin.keyword.model.PageText;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.pipeline.PipelineStep;
+import com.fmaupin.keyword.service.ParagraphService;
 import com.itextpdf.commons.exceptions.ITextException;
 import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfPage;
 import com.itextpdf.kernel.pdf.PdfReader;
-import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -53,7 +55,10 @@ import java.util.List;
 @Component
 @Order(1)
 @Slf4j
+@RequiredArgsConstructor
 public class PdfParsingStep implements PipelineStep<ProcessingContext, ProcessingContext> {
+
+    private final ParagraphService paragraphService;
 
     @Override
     public ProcessingContext process(ProcessingContext ctx) throws KeywordException {
@@ -100,16 +105,14 @@ public class PdfParsingStep implements PipelineStep<ProcessingContext, Processin
     }
 
     private List<String> extractPages(PdfDocument doc) {
-        List<String> pages = new ArrayList<>();
+        List<PageText> pages = new ArrayList<>();
         int numberOfPages = doc.getNumberOfPages();
 
         for (int pageNum = 1; pageNum <= numberOfPages; pageNum++) {
-            PdfPage page = doc.getPage(pageNum);
-
-            pages.add(PdfTextExtractor.getTextFromPage(page));
+            pages.add(PageTextExtractor.extract(doc.getPage(pageNum)));
         }
 
-        return pages;
+        return paragraphService.restoreParagraphs(pages);
     }
 
     private String joinPages(List<String> pages) {

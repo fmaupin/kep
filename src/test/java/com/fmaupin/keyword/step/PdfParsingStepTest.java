@@ -34,15 +34,19 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fmaupin.keyword.LogCaptor;
 import com.fmaupin.keyword.PdfFixtures;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.ProcessingContext;
+import com.fmaupin.keyword.service.ParagraphService;
 
 import ch.qos.logback.classic.Level;
 
 class PdfParsingStepTest {
+
+    private final PdfParsingStep step = new PdfParsingStep(new ParagraphService(1.3));
 
     @Test
     void keepsTheTextOfEachPageAndTheFullText() throws KeywordException {
@@ -73,6 +77,32 @@ class PdfParsingStepTest {
             assertThat(ctx.getText().lines()).contains(title);
             assertThat(ctx.getText()).contains(word);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "sample-fr.pdf", "sample-en.pdf" })
+    void separatesTheParagraphsOfSamples(String file) throws KeywordException, IOException {
+        try (InputStream input = getClass().getResourceAsStream("/pdf/" + file)) {
+            ProcessingContext ctx = parse(input);
+
+            // 7 titles and 7 paragraphs, 6 of them on two lines
+            assertThat(ctx.getText().split("\n\n")).hasSize(14)
+                    .allSatisfy(paragraph -> assertThat(paragraph.lines()).hasSizeLessThanOrEqualTo(2));
+            assertThat(ctx.getText().lines().filter(line -> !line.isEmpty())).hasSize(20);
+            assertThat(ctx.getPages()).containsExactly(ctx.getText());
+        }
+    }
+
+    @Test
+    void separatesParagraphsByTheirSpacing() throws KeywordException {
+        String paragraph = "The storage tank keeps the rainwater away from light and heat. ".repeat(5).trim();
+
+        assertThat(parse(new ByteArrayInputStream(
+                PdfFixtures.createPdfWithParagraphs(10, paragraph, paragraph, paragraph))).getText().split("\n\n"))
+                .hasSize(3);
+        assertThat(parse(new ByteArrayInputStream(
+                PdfFixtures.createPdfWithParagraphs(0, paragraph, paragraph, paragraph))).getText())
+                .doesNotContain("\n\n");
     }
 
     @Test
@@ -124,7 +154,7 @@ class PdfParsingStepTest {
             "\uFFFD, 2" })
     void warnsAboutCorruptedText(String text, int warnings) {
         try (LogCaptor logs = new LogCaptor(PdfParsingStep.class, Level.INFO)) {
-            new PdfParsingStep().warnAboutCorruptedText(text);
+            step.warnAboutCorruptedText(text);
 
             assertThat(logs.messages(Level.WARN)).hasSize(warnings);
         }
@@ -138,6 +168,6 @@ class PdfParsingStepTest {
         ProcessingContext ctx = new ProcessingContext();
         ctx.setInputStream(input);
 
-        return new PdfParsingStep().process(ctx);
+        return step.process(ctx);
     }
 }

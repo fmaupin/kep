@@ -44,10 +44,17 @@ class TextAnalysisServiceTest {
 
     @Test
     void detectsHeadings() {
-        TextAnalysisResult result = service.analyzeText("1. Principle\n\nthe cell produces a current\nof low voltage");
+        TextAnalysisResult result = service.analyzeText("1. Principle\nthe cell produces a current\nof low voltage\nin the sun");
 
         assertThat(result.getHeadingRatio()).isEqualTo(0.25);
         assertThat(result.isHasStructuredFormat()).isTrue();
+    }
+
+    @Test
+    void ignoresEmptyLines() {
+        String text = "1. Principle\nthe cell produces a current\n- first\n- second";
+
+        assertThat(service.analyzeText(text.replace("\n", "\n \n"))).isEqualTo(service.analyzeText(text));
     }
 
     @Test

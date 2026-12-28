@@ -23,12 +23,14 @@ package com.fmaupin.keyword;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,15 +43,18 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.BatchResult;
 import com.fmaupin.keyword.model.DocumentPages;
 import com.fmaupin.keyword.model.LocatedKeyword;
+import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.service.DocumentBatchService;
+import com.fmaupin.keyword.step.ChunkingStep;
+import com.fmaupin.keyword.step.PdfParsingStep;
 
 /**
  * Runs the complete pipeline on the test PDF documents. Only Ollama is
- * replaced. The number of paragraphs and chunks is not checked: paragraph
- * breaks are not restored by the PDF extraction.
+ * replaced.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.NONE)
 @DirtiesContext
@@ -63,6 +68,12 @@ class PipelineIntegrationTest {
 
     @Autowired
     private DocumentBatchService service;
+
+    @Autowired
+    private PdfParsingStep pdfParsingStep;
+
+    @Autowired
+    private ChunkingStep chunkingStep;
 
     private OllamaStub ollama;
 
@@ -119,6 +130,38 @@ class PipelineIntegrationTest {
         assertThat(result.failed()).singleElement()
                 .satisfies(failed -> assertThat(failed.cause()).isEqualTo("No text found in PDF"));
         checkKeywords(result, valid);
+    }
+
+    @Test
+    void splitsLongSectionsByParagraphs() throws KeywordException {
+        String paragraph = "The storage tank keeps the rainwater away from light and heat. ".repeat(10).trim();
+
+        ProcessingContext ctx = parseAndSplit("1. Storage", paragraph, paragraph, paragraph, paragraph, paragraph,
+                paragraph, "2. Uses", paragraph);
+
+        assertThat(ctx.getText().split("\n\n")).hasSize(9);
+        assertThat(ctx.getChunks()).hasSize(5).allSatisfy(chunk -> assertThat(chunk).hasSizeLessThan(1500));
+    }
+
+    @Test
+    void splitsListsByParagraphsWithoutLosingText() throws KeywordException {
+        String shortItem = "- The storage tank keeps the rainwater away from light";
+        String longItem = shortItem + " and heat, and an underground tank protects the water quality during the summer";
+        String[] items = IntStream.range(0, 20).mapToObj(i -> i % 2 == 0 ? longItem : shortItem).toArray(String[]::new);
+
+        ProcessingContext ctx = parseAndSplit(items);
+
+        assertThat(ctx.getText().split("\n\n")).hasSize(20);
+        // each short item is attached to the next long one, then they are grouped by five
+        assertThat(ctx.getChunks()).hasSize(2);
+        assertThat(String.join("\n\n", ctx.getChunks())).isEqualTo(ctx.getText());
+    }
+
+    private ProcessingContext parseAndSplit(String... paragraphs) throws KeywordException {
+        ProcessingContext ctx = new ProcessingContext();
+        ctx.setInputStream(new ByteArrayInputStream(PdfFixtures.createPdfWithParagraphs(10, paragraphs)));
+
+        return chunkingStep.process(pdfParsingStep.process(ctx));
     }
 
     private void checkKeywords(BatchResult result, String file) {

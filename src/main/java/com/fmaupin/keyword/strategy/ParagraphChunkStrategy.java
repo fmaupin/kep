@@ -22,7 +22,6 @@
 package com.fmaupin.keyword.strategy;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -31,7 +30,6 @@ import org.springframework.stereotype.Component;
 import com.fmaupin.keyword.enumeration.ChunkStrategyTypeEnum;
 
 @Component
-@SuppressWarnings("null")
 public class ParagraphChunkStrategy implements ChunkStrategy {
 
     private static final String PARAGRAPH_SEPARATOR = "\\n\\s*\\n";
@@ -51,15 +49,32 @@ public class ParagraphChunkStrategy implements ChunkStrategy {
         return createChunksFromParagraphs(splitIntoParagraphs(content));
     }
 
+    /**
+     * A paragraph below the minimum size (title, list item...) is attached to the
+     * next one, or to the previous one at the end of the document: no text is lost.
+     */
     private List<String> splitIntoParagraphs(String content) {
-        return Arrays.stream(content.split(PARAGRAPH_SEPARATOR))
-                .map(String::trim)
-                .filter(this::isValidParagraphSize)
-                .toList();
+        List<String> paragraphs = new ArrayList<>();
+        String pending = "";
+
+        for (String paragraph : content.trim().split(PARAGRAPH_SEPARATOR)) {
+            pending = join(pending, paragraph.trim());
+
+            if (pending.length() >= minParagraphSize) {
+                paragraphs.add(pending);
+                pending = "";
+            }
+        }
+
+        if (!pending.isEmpty()) {
+            paragraphs.add(paragraphs.isEmpty() ? pending : join(paragraphs.removeLast(), pending));
+        }
+
+        return paragraphs;
     }
 
-    private boolean isValidParagraphSize(String paragraph) {
-        return paragraph.length() >= minParagraphSize;
+    private String join(String first, String second) {
+        return first.isEmpty() ? second : first + "\n\n" + second;
     }
 
     private List<String> createChunksFromParagraphs(List<String> paragraphs) {

@@ -42,6 +42,12 @@ The default minimum content size is 1000 characters.
 
 [Note] paragraphDetectionRatio is currently injected but is not used in the strategy-selection logic. The paragraph decision currently relies directly on TextAnalysisResult.isHasStructuredFormat().
 
+Empty lines are ignored by the analysis, so the number of paragraphs does not change the selected strategy.
+
+**Short paragraphs**
+
+The `PARAGRAPH` strategy never drops text. A paragraph below `chunk.min-paragraph-size` (100 characters by default), such as a title or a list item, is attached to the next paragraph, or to the previous one at the end of the document.
+
 **Strategy abstraction**
 
 The step does not contain the actual chunking algorithms. Instead, it receives all available `ChunkStrategy` implementations through Spring dependency injection:
