@@ -37,13 +37,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fmaupin.keyword.exceptions.KeywordException;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.pipeline.PipelineStep;
 
 import lombok.extern.slf4j.Slf4j;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * This class is responsible for refining the list of candidate keywords
@@ -139,7 +140,7 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
             List<String> validated = keepSubmittedKeywords(refined, top);
 
             ctx.setKeywords(validated.isEmpty() ? top : validated);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new KeywordException("LLM refinement failed", e);
         } catch (InterruptedException e) {
             log.warn("LLM refinement interrupted", e);

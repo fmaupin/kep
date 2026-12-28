@@ -39,8 +39,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Flow;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Replaces the answers of Ollama on a mocked HTTP client, and records the
@@ -103,7 +103,7 @@ public final class OllamaStub {
         }
 
         List<float[]> embeddings = new ArrayList<>();
-        body.get("input").forEach(text -> embeddings.add(embedding(text.asText())));
+        body.get("input").forEach(text -> embeddings.add(embedding(text.asString())));
 
         return response(200, MAPPER.writeValueAsString(Map.of("embeddings", embeddings)));
     }

@@ -31,7 +31,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.fmaupin.keyword.enumeration.ChunkStrategyTypeEnum;
 
-@SuppressWarnings("null")
 class ParagraphChunkStrategyTest {
 
     private final ParagraphChunkStrategy strategy = new ParagraphChunkStrategy();

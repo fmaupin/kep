@@ -65,7 +65,7 @@ class LlmRefinementStepRequestTest {
 
         assertThat(refine(client, "quality", KEYWORDS)).containsExactly("battery", "solar energy");
         assertThat(ollama.urls()).containsExactly(BASE_URL + "/api/generate");
-        assertThat(ollama.requests().getFirst().get("model").asText()).isEqualTo("qwen2.5:7b");
+        assertThat(ollama.requests().getFirst().get("model").asString()).isEqualTo("qwen2.5:7b");
         assertThat(ollama.requests().getFirst().get("stream").asBoolean()).isFalse();
     }
 
@@ -75,7 +75,7 @@ class LlmRefinementStepRequestTest {
         List<String> keywords = IntStream.range(0, 12).mapToObj(i -> "keyword-" + i).toList();
 
         assertThat(refine(client, "quality", keywords)).isEqualTo(keywords.subList(0, 10));
-        assertThat(ollama.requests().getFirst().get("prompt").asText())
+        assertThat(ollama.requests().getFirst().get("prompt").asString())
                 .contains("keyword-9").doesNotContain("keyword-10");
     }
 
