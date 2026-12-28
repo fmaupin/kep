@@ -24,7 +24,7 @@ package com.fmaupin.keyword.pipeline;
 import java.util.List;
 
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
-import org.springframework.lang.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
 import com.fmaupin.keyword.exceptions.KeywordException;

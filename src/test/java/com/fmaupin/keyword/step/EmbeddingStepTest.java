@@ -73,7 +73,7 @@ class EmbeddingStepTest {
                 .isEqualTo(candidates.stream().map(OllamaStub::embedding).toList());
         assertThat(ollama.urls()).containsOnly(BASE_URL + "/api/embed");
         assertThat(ollama.requests()).extracting(request -> request.get("input").size()).containsExactly(8, 2);
-        assertThat(ollama.requests()).allMatch(request -> request.get("model").asText().equals("bge-m3"));
+        assertThat(ollama.requests()).allMatch(request -> request.get("model").asString().equals("bge-m3"));
     }
 
     @Test

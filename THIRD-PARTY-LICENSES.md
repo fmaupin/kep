@@ -11,14 +11,14 @@ terms.
 
 | Component | Maven coordinates | Version | License (SPDX) | Notes |
 |---|---|---|---|---|
-| Spring Boot | `org.springframework.boot:spring-boot-starter`, `spring-boot-starter-web` | 3.5.16 | Apache-2.0 | |
-| Project Lombok | `org.projectlombok:lombok` | 1.18.46 (managed by Spring Boot) | MIT | Compile-time only; excluded from the executable jar |
+| Spring Boot | `org.springframework.boot:spring-boot-starter`, `spring-boot-starter-web` | 4.2.1 | Apache-2.0 | |
+| Project Lombok | `org.projectlombok:lombok` | 1.18.48 (managed by Spring Boot) | MIT | Compile-time only; excluded from the executable jar |
 | iText Core | `com.itextpdf:itext-core` | 9.3.0 | AGPL-3.0 (or commercial license) | See the iText notice below |
-| Jackson Databind | `tools.jackson.core:jackson-databind` | 3.2.3 | Apache-2.0 | |
+| Jackson Databind | `tools.jackson.core:jackson-databind` | 3.1.9 (managed by Spring Boot) | Apache-2.0 | |
 | Apache Tika Core | `org.apache.tika:tika-core` | 3.3.1 | Apache-2.0 | |
 | Apache Tika language detection (Optimaize) | `org.apache.tika:tika-langdetect-optimaize` | 3.3.1 | Apache-2.0 | Brings `com.optimaize.languagedetector:language-detector` 0.6 (Apache-2.0) |
 | Apache OpenNLP Tools | `org.apache.opennlp:opennlp-tools` | 2.5.11 | Apache-2.0 | |
-| Spring Boot Starter Test | `org.springframework.boot:spring-boot-starter-test` | 3.5.16 | Apache-2.0 | Test scope only; excluded from the executable jar |
+| Spring Boot Starter Test | `org.springframework.boot:spring-boot-starter-test` | 4.2.1 | Apache-2.0 | Test scope only; excluded from the executable jar |
 
 ## Transitive dependencies
 
@@ -27,12 +27,12 @@ Regenerate this list whenever dependencies change.
 
 | License (SPDX) | Components |
 |---|---|
-| Apache-2.0 | Spring Framework 6.2.19, Apache Tomcat Embed 10.1.55, Jackson 2.21.x (`com.fasterxml.jackson`, pulled by Spring Boot), Jackson 3.2.3 core, Micrometer 1.15.12, Guava 18.0, Apache Log4j API and Log4j-to-SLF4J 2.24.3, Apache Santuario xmlsec 3.0.6, Apache Commons Codec 1.18.0, Apache Commons IO 2.22.0, SnakeYAML 2.4, Woodstox 6.5.1, JSONIC 1.2.11, JetBrains Annotations 26.1.0 |
-| MIT | SLF4J 2.0.18 (`slf4j-api`, `jul-to-slf4j`) |
+| Apache-2.0 | Spring Framework 7.1.1, Apache Tomcat Embed 11.0.30, Jackson Annotations 2.21 (`com.fasterxml.jackson.core`), Jackson 3.1.9 core, Micrometer 1.18.1, Guava 18.0, Apache Log4j API and Log4j-to-SLF4J 2.26.1, Apache Santuario xmlsec 3.0.6, Apache Commons Codec 1.22.1, Apache Commons IO 2.22.0, Apache Commons Logging 1.4.0, SnakeYAML 2.7, Woodstox 6.5.1, JSONIC 1.2.11, JetBrains Annotations 26.1.0, JSpecify 1.0.1 |
+| MIT | SLF4J 2.0.20 (`slf4j-api`, `jul-to-slf4j`) |
 | BSD | Stax2 API 4.2.1 |
 | BSD-3-Clause (Eclipse Distribution License 1.0) | Jakarta Activation API 2.1.4, Jakarta XML Binding API 4.0.5 |
-| EPL-2.0 OR LGPL-2.1-only | Logback 1.5.34 (`logback-classic`, `logback-core`) |
-| EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0 | Jakarta Annotations API 2.1.1 |
+| EPL-2.0 OR LGPL-2.1-only | Logback 1.6.8 (`logback-classic`, `logback-core`) |
+| EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0 | Jakarta Annotations API 3.0.0 |
 | AGPL-3.0 | iText 9.3.0 modules (`kernel`, `io`, `layout`, `forms`, `sign`, `svg`, `pdfa`, `pdfua`, `barcodes`, `commons`, `styled-xml-parser`, `bouncy-castle-connector`) |
 | Various (see individual files) | iText 9.3.0 `hyph` (hyphenation patterns from several sources) and `font-asian` (CJK CMaps) |
 

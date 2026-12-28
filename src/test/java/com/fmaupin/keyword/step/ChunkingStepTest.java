@@ -44,7 +44,6 @@ import com.fmaupin.keyword.strategy.ChunkStrategy;
 /**
  * Each strategy is replaced by a fake one returning its own name.
  */
-@SuppressWarnings("null")
 class ChunkingStepTest {
 
     private static final String CONTENT = "Long enough content";

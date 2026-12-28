@@ -42,7 +42,6 @@ import com.fmaupin.keyword.service.TextAnalysisService;
 
 import ch.qos.logback.classic.Level;
 
-@SuppressWarnings("null")
 class AdaptiveChunkStrategyTest {
 
     private static final String CONTENT = "Some content";
