@@ -11,9 +11,13 @@ cache:
   embeddings:
     directory: cache/embeddings  # directory of the persistent embedding cache
 
+pdf:
+  paragraph:
+    spacing-ratio: 1.3  # a paragraph starts when the line spacing exceeds the usual one by this ratio (greater than 1)
+
 chunk:
   size: 1000  # size of the chunks in characters for the FIXED_SIZE policy
-  min-paragraph-size: 100
+  min-paragraph-size: 100  # a shorter paragraph is attached to the next one
   max-paragraphs-per-chunk: 5
 
   analysis:    

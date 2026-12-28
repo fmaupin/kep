@@ -9,6 +9,7 @@ The resulting text, the text of each page and the language are stored in the sha
 * Validate that the input is not empty and that the PDF contains text.
 * Parse the PDF using iText 7.
 * Extract text from every PDF page.
+* Restore the paragraph breaks.
 * Normalize the extracted Unicode text.
 * Detect common PDF text-encoding corruption patterns.
 * Detect the document language using Apache Tika / Optimaize.
@@ -30,7 +31,7 @@ An empty input is explicitly rejected rather than allowing the PDF parser to fai
 
 **PDF text extraction**
 
-Text extraction is performed page by page using iText's PdfTextExtractor:
+Text extraction is performed page by page by `PageTextExtractor`, using iText's PdfTextExtractor:
 
 ```
 PDF
@@ -45,6 +46,28 @@ The extracted text from each page is concatenated into a single document-level s
 The text of each page is also kept separately, with the same normalization. `KeywordLocationService` uses it to find the pages on which each keyword appears.
 
 The step therefore does not attempt to preserve the original PDF layout, typography, tables, images, or visual structure. Its purpose is specifically to produce a plain-text representation suitable for downstream NLP processing.
+
+**Paragraph breaks**
+
+iText starts a new line for each line of the page, but gives no sign of the space between paragraphs. `ParagraphService` restores it as an empty line, which the chunking strategies use to separate paragraphs:
+
+* the distance between two lines is divided by the font height, so that titles and footnotes can be compared with the text;
+* the usual line spacing is the smallest one that is frequent in the document;
+* a paragraph starts when the spacing exceeds the usual one multiplied by `pdf.paragraph.spacing-ratio`.
+
+```
+pdf.paragraph.spacing-ratio=1.3
+```
+
+The value must be greater than 1. A lower value detects more paragraphs, with the risk of splitting some of them.
+
+Only empty lines are added: the text and its order do not change.
+
+Limits:
+
+* paragraphs marked only by an indentation, without additional spacing, are not detected;
+* when no paragraph of the document has several lines, there is no usual line spacing to compare with, and no paragraph is detected;
+* a page break does not start a paragraph.
 
 **Unicode normalization**
 
@@ -130,6 +153,8 @@ iText PDF parsing
    ↓
 Page-by-page text extraction
    ↓
+Paragraph breaks
+   ↓
 Unicode / whitespace normalization
    ↓
 Encoding anomaly detection
@@ -149,6 +174,7 @@ ProcessingContext
 | Pipeline order           | `1`                                        |
 | PDF library              | iText 7                                    |
 | Text extraction          | `PdfTextExtractor`                         |
+| Paragraph breaks         | `ParagraphService`, from the line spacing  |
 | Unicode normalization    | NFC                                        |
 | Language detection       | Apache Tika + Optimaize                    |
 | Language detection scope | Complete document                          |

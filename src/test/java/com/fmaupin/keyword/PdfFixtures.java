@@ -38,6 +38,22 @@ public final class PdfFixtures {
     }
 
     /**
+     * Creates a PDF with one page. Paragraphs are separated by vertical spacing
+     * only.
+     */
+    public static byte[] createPdfWithParagraphs(float spacing, String... paragraphs) {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        try (Document document = new Document(new PdfDocument(new PdfWriter(output)))) {
+            for (String paragraph : paragraphs) {
+                document.add(new Paragraph(paragraph).setMargin(0).setMarginBottom(spacing));
+            }
+        }
+
+        return output.toByteArray();
+    }
+
+    /**
      * Creates a PDF with one page per text.
      */
     public static byte[] createPdf(String... pages) {

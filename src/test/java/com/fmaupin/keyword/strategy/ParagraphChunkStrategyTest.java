@@ -54,9 +54,20 @@ class ParagraphChunkStrategyTest {
     }
 
     @Test
-    void ignoresParagraphsBelowTheMinimumSize() {
-        assertThat(strategy.split("Short.\n\nA longer paragraph.")).containsExactly("A longer paragraph.");
-        assertThat(strategy.split("Short.")).isEmpty();
+    void attachesShortParagraphsToTheNextOne() {
+        assertThat(strategy.split("Title\n\nOther\n\nFirst paragraph.\n\nSecond paragraph.\n\nThird paragraph."))
+                .containsExactly("Title\n\nOther\n\nFirst paragraph.", "Second paragraph.\n\nThird paragraph.");
+    }
+
+    @Test
+    void attachesTheLastShortParagraphToThePreviousOne() {
+        assertThat(strategy.split("First paragraph.\n\nEnd.")).containsExactly("First paragraph.\n\nEnd.");
+    }
+
+    @Test
+    void keepsTextWithOnlyShortParagraphs() {
+        assertThat(strategy.split("Short.")).containsExactly("Short.");
+        assertThat(strategy.split(" \n ")).isEmpty();
     }
 
     @Test

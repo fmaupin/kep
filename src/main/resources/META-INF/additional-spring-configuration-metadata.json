@@ -13,6 +13,12 @@
             "defaultValue": "cache/embeddings"
         },
         {
+            "name": "pdf.paragraph.spacing-ratio",
+            "type": "java.lang.Double",
+            "description": "A paragraph starts when the line spacing exceeds the usual line spacing of the document multiplied by this ratio (greater than 1)",
+            "defaultValue": 1.3
+        },
+        {
             "name": "chunk.analysis.min-content-size",
             "type": "java.lang.String",
             "description": "A description for 'chunk.analysis.min-content-size'"
@@ -30,7 +36,7 @@
         {
             "name": "chunk.min-paragraph-size",
             "type": "java.lang.String",
-            "description": "A description for 'chunk.min-paragraph-size'"
+            "description": "Minimum size of a paragraph in characters: a shorter paragraph is attached to the next one"
         },
         {
             "name": "chunk.max-paragraphs-per-chunk",

@@ -41,18 +41,23 @@ public class TextAnalysisService {
         private final ChunkAnalysisProperties properties;
         private final DocumentAnalysisService documentAnalysisService;
 
+        /**
+         * Empty lines are ignored: the ratios are computed on the lines of text, so
+         * that they do not depend on the number of paragraphs.
+         */
         public TextAnalysisResult analyzeText(String content) {
                 if (content == null || content.isEmpty()) {
                         return TextAnalysisResult.empty();
                 }
 
+                String text = content.replaceAll("\\n\\s*\\n", "\n");
                 TextAnalysisResult result = new TextAnalysisResult();
 
-                analyzeStructure(content, result);
+                analyzeStructure(text, result);
 
-                analyzeDensity(content, result);
+                analyzeDensity(text, result);
 
-                DocumentAnalysisResult docResult = documentAnalysisService.analyzeDocument(content);
+                DocumentAnalysisResult docResult = documentAnalysisService.analyzeDocument(text);
                 result.setHasSpecialFormatting(docResult.isHasSpecialFormatting());
                 result.setHasTableContent(docResult.isTableContent());
                 result.setHasImageContent(docResult.isImageContent());
@@ -66,12 +71,10 @@ public class TextAnalysisService {
                 Pattern headingPattern = Pattern.compile(properties.getStructure().getHeadingPattern());
 
                 long headingLines = Arrays.stream(lines)
-                                .filter(line -> !line.trim().isEmpty())
                                 .filter(line -> headingPattern.matcher(line.trim()).matches())
                                 .count();
 
                 long listItemLines = Arrays.stream(lines)
-                                .filter(line -> !line.trim().isEmpty())
                                 .filter(line -> line.trim().matches("^[\\-\\*\\d]+[.)\\s].*$"))
                                 .count();
 
