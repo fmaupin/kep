@@ -35,7 +35,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -166,6 +171,62 @@ public class CandidateExtractionStep
                     PosCategory.NOUN,
                     PosCategory.NOUN));
 
+    /*
+     * In English, a noun can qualify another one without any link: source code.
+     */
+    private static final List<BigramPosPattern> ENGLISH_BIGRAM_PATTERNS = List.of(
+            new BigramPosPattern(
+                    1.45,
+                    PosCategory.NOUN,
+                    PosCategory.NOUN),
+            new BigramPosPattern(
+                    1.45,
+                    PosCategory.PROPN,
+                    PosCategory.PROPN));
+
+    private static final List<TrigramPosPattern> ENGLISH_TRIGRAM_PATTERNS = List.of(
+            new TrigramPosPattern(
+                    1.40,
+                    PosCategory.ADJ,
+                    PosCategory.ADJ,
+                    PosCategory.NOUN),
+            new TrigramPosPattern(
+                    1.40,
+                    PosCategory.ADJ,
+                    PosCategory.ADJ,
+                    PosCategory.PROPN),
+            new TrigramPosPattern(
+                    1.35,
+                    PosCategory.NOUN,
+                    PosCategory.NOUN,
+                    PosCategory.NOUN),
+            new TrigramPosPattern(
+                    1.35,
+                    PosCategory.PROPN,
+                    PosCategory.PROPN,
+                    PosCategory.PROPN));
+
+    /*
+     * Quality of two French nouns joined by a link word: pompe à chaleur.
+     */
+    private static final double LINKED_NOUNS_QUALITY = 1.45;
+
+    /*
+     * With an adjective, the complete expression is preferred to its first words:
+     * plan local d'urbanisme rather than plan local.
+     */
+    private static final double QUALIFIED_LINKED_NOUNS_QUALITY = 1.60;
+
+    private static final Set<String> FRENCH_LINK_WORDS = Set.of("de", "d'", "du", "des", "à");
+
+    private static final Pattern FRENCH_ELISION = Pattern.compile(
+            "((?:[cdjlmnst]|qu)')(.+)",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern FRENCH_PARTICIPLE = Pattern.compile(
+            ".+(?:ant|é)e?s?",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     public CandidateExtractionStep(
             PosTaggerService posTaggerService) {
         this.posTaggerService = posTaggerService;
@@ -202,7 +263,6 @@ public class CandidateExtractionStep
         }
 
         List<CandidateStats> selected = topCandidateStats(
-                genericTerms,
                 candidates,
                 MAX_CANDIDATES);
 
@@ -323,7 +383,7 @@ public class CandidateExtractionStep
             String language,
             Map<String, CandidateStats> candidates,
             Set<String> candidatesInChunk) {
-        List<Token> tokens = tokenizeWithBoundaries(sentence);
+        List<Token> tokens = tokenize(sentence, language);
 
         if (tokens.isEmpty()) {
             return;
@@ -337,6 +397,18 @@ public class CandidateExtractionStep
         }
 
         PosCategory[] posTags = posTagsResult.get();
+
+        if (isFrench(language)) {
+            tagParticiplesAsAdjectives(words, posTags);
+            extractLinkedNouns(
+                    words,
+                    tokens,
+                    posTags,
+                    stopWords,
+                    genericTerms,
+                    candidates,
+                    candidatesInChunk);
+        }
 
         extractUnigrams(
                 words,
@@ -352,6 +424,7 @@ public class CandidateExtractionStep
                 posTags,
                 stopWords,
                 genericTerms,
+                language,
                 candidates,
                 candidatesInChunk);
 
@@ -361,6 +434,7 @@ public class CandidateExtractionStep
                 posTags,
                 stopWords,
                 genericTerms,
+                language,
                 candidates,
                 candidatesInChunk);
     }
@@ -428,21 +502,23 @@ public class CandidateExtractionStep
             PosCategory[] posTags,
             Set<String> stopWords,
             Set<String> genericTerms,
+            String language,
             Map<String, CandidateStats> candidates,
             Set<String> candidatesInChunk) {
         for (int i = 0; i < words.length - 1; i++) {
             double posQuality = bigramPosQuality(
                     posTags[i],
-                    posTags[i + 1]);
+                    posTags[i + 1],
+                    language);
 
             String w1 = words[i];
             String w2 = words[i + 1];
 
             if (!isValidNgram(
-                    w1,
-                    w2,
                     stopWords,
-                    genericTerms) || hasHardBoundary(tokens, i, i + 1) || posQuality <= 0.0) {
+                    genericTerms,
+                    w1,
+                    w2) || hasHardBoundary(tokens, i, i + 1) || posQuality <= 0.0) {
                 continue;
             }
 
@@ -471,6 +547,7 @@ public class CandidateExtractionStep
             PosCategory[] posTags,
             Set<String> stopWords,
             Set<String> genericTerms,
+            String language,
             Map<String, CandidateStats> candidates,
             Set<String> candidatesInChunk) {
         for (int i = 0; i < words.length - 2; i++) {
@@ -481,15 +558,16 @@ public class CandidateExtractionStep
             double posQuality = trigramPosQuality(
                     posTags[i],
                     posTags[i + 1],
-                    posTags[i + 2]);
+                    posTags[i + 2],
+                    language);
 
             if (hasHardBoundary(tokens, i, i + 1)
                     || hasHardBoundary(tokens, i + 1, i + 2) || !isValidNgram(
+                            stopWords,
+                            genericTerms,
                             w1,
                             w2,
-                            w3,
-                            stopWords,
-                            genericTerms)
+                            w3)
                     || posQuality <= 0.0) {
                 continue;
             }
@@ -501,6 +579,91 @@ public class CandidateExtractionStep
                     candidates,
                     candidatesInChunk);
         }
+    }
+
+    /**
+     * A French participle that follows a noun qualifies it, but the POS model often
+     * sees a verb: plancher chauffant, toitures végétalisées.
+     */
+    private void tagParticiplesAsAdjectives(
+            String[] words,
+            PosCategory[] posTags) {
+
+        for (int i = 1; i < words.length; i++) {
+            if (posTags[i] == PosCategory.VERB
+                    && PosTagging.isNoun(posTags[i - 1])
+                    && FRENCH_PARTICIPLE.matcher(words[i]).matches()) {
+                posTags[i] = PosCategory.ADJ;
+            }
+        }
+    }
+
+    /**
+     * Extracts two French nouns joined by a link word. An adjective may follow
+     * either of them: plan local d'urbanisme, îlot de chaleur urbain.
+     */
+    private void extractLinkedNouns(
+            String[] words,
+            List<Token> tokens,
+            PosCategory[] posTags,
+            Set<String> stopWords,
+            Set<String> genericTerms,
+            Map<String, CandidateStats> candidates,
+            Set<String> candidatesInChunk) {
+
+        for (int link = 1; link < words.length - 1; link++) {
+            if (!FRENCH_LINK_WORDS.contains(normalize(words[link]))
+                    || !isNominal(posTags[link + 1])) {
+                continue;
+            }
+
+            boolean adjectiveBefore = link > 1 && PosTagging.isAdjective(posTags[link - 1]);
+            int start = adjectiveBefore ? link - 2 : link - 1;
+
+            if (!isNominal(posTags[start])) {
+                continue;
+            }
+
+            List<Integer> ends = new ArrayList<>(List.of(link + 1));
+
+            if (!adjectiveBefore
+                    && link + 2 < words.length
+                    && PosTagging.isAdjective(posTags[link + 2])) {
+                ends.add(link + 2);
+            }
+
+            for (int end : ends) {
+                List<String> parts = new ArrayList<>(Arrays.asList(words).subList(start, end + 1));
+                parts.remove(link - start);
+
+                if (hasHardBoundaryBetween(tokens, start, end)
+                        || !isValidNgram(stopWords, genericTerms, parts.toArray(String[]::new))) {
+                    continue;
+                }
+
+                addCandidate(
+                        String.join(" ", Arrays.asList(words).subList(start, end + 1))
+                                .replace("' ", "'"),
+                        parts.size(),
+                        parts.size() > 2 ? QUALIFIED_LINKED_NOUNS_QUALITY : LINKED_NOUNS_QUALITY,
+                        candidates,
+                        candidatesInChunk);
+            }
+        }
+    }
+
+    private boolean isNominal(PosCategory pos) {
+        return PosTagging.isNoun(pos)
+                || PosTagging.isProperName(pos);
+    }
+
+    private boolean hasHardBoundaryBetween(
+            List<Token> tokens,
+            int start,
+            int end) {
+
+        return IntStream.range(start, end)
+                .anyMatch(i -> hasHardBoundary(tokens, i, i + 1));
     }
 
     // =========================================================
@@ -571,7 +734,8 @@ public class CandidateExtractionStep
     @SuppressWarnings("null")
     private double bigramPosQuality(
             PosCategory pos1,
-            PosCategory pos2) {
+            PosCategory pos2,
+            String language) {
         if (containsInvalidPos(pos1, pos2)) {
             return 0.0;
         }
@@ -583,7 +747,7 @@ public class CandidateExtractionStep
             return 0.0;
         }
 
-        return BIGRAM_PATTERNS.stream()
+        return patterns(BIGRAM_PATTERNS, ENGLISH_BIGRAM_PATTERNS, language)
                 .filter(pattern -> pattern.matches(pos1, pos2))
                 .mapToDouble(BigramPosPattern::quality)
                 .findFirst()
@@ -597,16 +761,27 @@ public class CandidateExtractionStep
     private double trigramPosQuality(
             PosCategory pos1,
             PosCategory pos2,
-            PosCategory pos3) {
+            PosCategory pos3,
+            String language) {
         if (containsInvalidPos(pos1, pos2, pos3)) {
             return 0.0;
         }
 
-        return TRIGRAM_PATTERNS.stream()
+        return patterns(TRIGRAM_PATTERNS, ENGLISH_TRIGRAM_PATTERNS, language)
                 .filter(pattern -> pattern.matches(pos1, pos2, pos3))
                 .mapToDouble(TrigramPosPattern::quality)
                 .findFirst()
                 .orElse(0.0);
+    }
+
+    private <T> Stream<T> patterns(
+            List<T> common,
+            List<T> english,
+            String language) {
+
+        return isFrench(language)
+                ? common.stream()
+                : Stream.concat(common.stream(), english.stream());
     }
 
     private boolean containsInvalidPos(
@@ -624,6 +799,39 @@ public class CandidateExtractionStep
     // =========================================================
     // Tokenization / boundaries
     // =========================================================
+
+    private boolean isFrench(String language) {
+        return "fr".equalsIgnoreCase(language);
+    }
+
+    /**
+     * In French, an elided word is separated from the next one: l'eau becomes l'
+     * and eau.
+     */
+    private List<Token> tokenize(
+            String sentence,
+            String language) {
+
+        if (!isFrench(language)) {
+            return tokenizeWithBoundaries(sentence);
+        }
+
+        List<Token> result = new ArrayList<>();
+
+        // typographic apostrophe
+        for (Token token : tokenizeWithBoundaries(sentence.replace('\u2019', '\''))) {
+            Matcher elision = FRENCH_ELISION.matcher(token.getText());
+
+            if (elision.matches()) {
+                result.add(new Token(elision.group(1), token.isHardBoundary()));
+                result.add(new Token(elision.group(2), false));
+            } else {
+                result.add(token);
+            }
+        }
+
+        return result;
+    }
 
     /**
      * Punctuation is not simply discarded.
@@ -768,40 +976,22 @@ public class CandidateExtractionStep
         return (!normalized.matches("\\d+"));
     }
 
+    /**
+     * A generic term is accepted in an expression, which makes it specific, unless
+     * all the words are generic.
+     */
     private boolean isValidNgram(
-            String w1,
-            String w2,
             Set<String> stopWords,
-            Set<String> genericTerms) {
-        return isValidNgramToken(
-                w1,
-                stopWords, genericTerms)
-                && isValidNgramToken(
-                        w2,
-                        stopWords, genericTerms);
-    }
+            Set<String> genericTerms,
+            String... words) {
 
-    private boolean isValidNgram(
-            String w1,
-            String w2,
-            String w3,
-            Set<String> stopWords,
-            Set<String> genericTerms) {
-        return isValidNgramToken(
-                w1,
-                stopWords, genericTerms)
-                && isValidNgramToken(
-                        w2,
-                        stopWords, genericTerms)
-                && isValidNgramToken(
-                        w3,
-                        stopWords, genericTerms);
+        return Arrays.stream(words).allMatch(word -> isValidNgramToken(word, stopWords))
+                && !Arrays.stream(words).map(this::normalize).allMatch(genericTerms::contains);
     }
 
     private boolean isValidNgramToken(
             String token,
-            Set<String> stopWords,
-            Set<String> genericTerms) {
+            Set<String> stopWords) {
         String normalized = normalize(token);
 
         if (normalized.length() < MIN_NGRAM_TOKEN_LENGTH) {
@@ -809,10 +999,6 @@ public class CandidateExtractionStep
         }
 
         if (stopWords.contains(normalized)) {
-            return false;
-        }
-
-        if (genericTerms.contains(normalized)) {
             return false;
         }
 
@@ -825,12 +1011,11 @@ public class CandidateExtractionStep
 
     @SuppressWarnings("null")
     List<CandidateStats> topCandidateStats(
-            Set<String> genericTerms,
             Map<String, CandidateStats> candidates,
             int limit) {
         List<CandidateStats> ranked = candidates.values()
                 .stream()
-                .filter(candidate -> isUsefulCandidate(genericTerms, candidate))
+                .filter(candidate -> isUsefulCandidate(candidate))
                 .sorted(
                         Comparator
                                 .comparingDouble(
@@ -851,7 +1036,6 @@ public class CandidateExtractionStep
     }
 
     private boolean isUsefulCandidate(
-            Set<String> genericTerms,
             CandidateStats candidate) {
         /*
          * Basic unigram length.
@@ -904,35 +1088,7 @@ public class CandidateExtractionStep
             return false;
         }
 
-        /*
-         * Reject obviously weak lexical patterns.
-         */
-        return !isWeakCandidate(genericTerms, candidate);
-    }
-
-    /**
-     * Additional lexical quality rules.
-     */
-    private boolean isWeakCandidate(
-            Set<String> genericTerms,
-            CandidateStats candidate) {
-        String normalized = normalize(candidate.getTerm());
-
-        /*
-         * Candidate starts with a very generic lexical
-         * construction.
-         */
-        String[] tokens = normalized.split(" ");
-
-        if (tokens.length >= 2) {
-            String first = tokens[0];
-
-            if (genericTerms.contains(first)) {
-                return true;
-            }
-        }
-
-        return false;
+        return true;
     }
 
     /**
@@ -1106,6 +1262,7 @@ public class CandidateExtractionStep
             String term) {
         return Arrays.stream(
                 normalize(term)
+                        .replace("'", "' ")
                         .split(" "))
                 .toList();
     }
