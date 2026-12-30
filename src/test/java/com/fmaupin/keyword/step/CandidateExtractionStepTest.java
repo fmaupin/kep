@@ -22,6 +22,7 @@
 package com.fmaupin.keyword.step;
 
 import static com.fmaupin.keyword.enumeration.PosCategory.ADJ;
+import static com.fmaupin.keyword.enumeration.PosCategory.ADP;
 import static com.fmaupin.keyword.enumeration.PosCategory.AUX;
 import static com.fmaupin.keyword.enumeration.PosCategory.DET;
 import static com.fmaupin.keyword.enumeration.PosCategory.NOUN;
@@ -41,7 +42,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -82,6 +82,22 @@ class CandidateExtractionStepTest {
         assertThat(candidates).contains("electrical grid").doesNotContain("The", "is", "needs");
     }
 
+    @Test
+    void extractsFrenchLinkedNouns() throws KeywordException {
+        List<String> candidates = extract(new CandidateExtractionStep(new PosTaggerService()), "fr",
+                "La pompe à chaleur est silencieuse. Le plancher chauffant utilise l'eau.");
+
+        assertThat(candidates).contains("pompe à chaleur", "plancher chauffant", "eau");
+    }
+
+    @Test
+    void extractsEnglishNounSequences() throws KeywordException {
+        List<String> candidates = extract(new CandidateExtractionStep(new PosTaggerService()), "en",
+                "The storage tank is full. The source code is available.");
+
+        assertThat(candidates).contains("storage tank", "source code");
+    }
+
     // ---- chosen categories ----
 
     @Test
@@ -102,11 +118,72 @@ class CandidateExtractionStepTest {
     void ignoresExpressionsWithInvalidWords() throws KeywordException {
         tag(Map.of("purple", ADJ));
 
-        for (String invalid : List.of("x", "the", genericTerm(), "2026")) {
+        for (String invalid : List.of("x", "the", "2026")) {
             assertThat(extract("purple " + invalid)).isEmpty();
             assertThat(extract(invalid + " purple")).isEmpty();
             assertThat(extract("turbine purple " + invalid)).containsExactly("turbine purple");
         }
+    }
+
+    @Test
+    void acceptsGenericWordsOnlyWithASpecificWord() throws KeywordException {
+        String generic = genericTerm();
+        tag(Map.of("purple", ADJ));
+
+        assertThat(extract("purple " + generic)).containsExactly("purple " + generic);
+        assertThat(extract(generic + " turbine")).containsExactly(generic + " turbine");
+        assertThat(extract(generic + " " + generic)).isEmpty();
+    }
+
+    @Test
+    void acceptsNounSequencesOnlyInEnglish() throws KeywordException {
+        tag(Map.of("purple", ADJ, "green", ADJ));
+
+        assertThat(extract("turbine tower")).containsExactly("turbine tower");
+        assertThat(extract("purple green turbine")).contains("green turbine");
+        assertThat(extract(step, "fr", "turbine tower")).containsExactlyInAnyOrder("turbine", "tower");
+    }
+
+    @Test
+    void joinsFrenchNounsWithLinkWords() throws KeywordException {
+        tag(Map.of("à", ADP, "de", ADP, "d'", ADP, "local", ADJ, "urbain", ADJ, "tourne", VERB, "Ollama", PROPN));
+
+        assertThat(extractFrench("pompe à énergie")).containsExactly("pompe à énergie");
+        assertThat(extractFrench("budget d\u2019acquisition")).containsExactly("budget d'acquisition");
+        assertThat(extractFrench("serveur de Ollama")).containsExactly("serveur de Ollama");
+        assertThat(extractFrench("plan local d'urbanisme")).containsExactly("plan local d'urbanisme");
+        assertThat(extractFrench("jardin de pluie urbain")).containsExactly("jardin de pluie urbain");
+        assertThat(extractFrench("jardin de pluie tourne")).containsExactly("jardin de pluie");
+    }
+
+    @Test
+    void ignoresInvalidFrenchLinks() throws KeywordException {
+        tag(Map.of("de", ADP, "local", ADJ, "tourne", VERB));
+
+        assertThat(extractFrench("de jardin")).containsExactly("jardin");
+        assertThat(extractFrench("local de jardin")).containsExactly("jardin");
+        assertThat(extractFrench("tourne de jardin")).containsExactly("jardin");
+        assertThat(extractFrench("jardin de tourne")).containsExactly("jardin");
+        assertThat(extractFrench("jardin, de pluie")).containsExactlyInAnyOrder("jardin", "pluie");
+        assertThat(extractFrench("jardin de 2026")).containsExactly("jardin");
+    }
+
+    @Test
+    void acceptsFrenchParticiplesAfterANoun() throws KeywordException {
+        tag(Map.of("chauffant", VERB, "végétalisées", VERB, "tourne", VERB));
+
+        assertThat(extractFrench("plancher chauffant")).containsExactly("plancher chauffant");
+        assertThat(extractFrench("toitures végétalisées")).containsExactly("toitures végétalisées");
+        assertThat(extractFrench("turbine tourne")).containsExactly("turbine");
+        assertThat(extractFrench("tourne chauffant")).isEmpty();
+        assertThat(extract("turbine chauffant")).containsExactly("turbine");
+    }
+
+    @Test
+    void separatesFrenchElidedWords() throws KeywordException {
+        tag(Map.of("l'", DET));
+
+        assertThat(extractFrench("l'électricité, aujourd'hui")).contains("électricité").doesNotContain("l'électricité");
     }
 
     @Test
@@ -117,7 +194,7 @@ class CandidateExtractionStepTest {
         assertThat(extract("purple turbine")).containsExactly("purple turbine");
         assertThat(extract("turbine purple green")).containsExactly("turbine purple green");
         assertThat(extract("turbine shall")).containsExactly("turbine");
-        assertThat(extract("Ollama Ollama")).containsExactly("Ollama");
+        assertThat(extract("Ollama Ollama")).containsExactly("Ollama Ollama");
         assertThat(extract("purple Ollama")).containsExactly("Ollama");
         assertThat(extract("spins turbine any")).containsExactly("turbine");
     }
@@ -207,8 +284,7 @@ class CandidateExtractionStepTest {
                 stats("solar", 2, 1, 1, 1.5),
                 stats("no category", 2, 1, 1, 0.0),
                 stats("never seen", 2, 0, 0, 1.5),
-                stats("weak once", 2, 1, 1, 1.35),
-                stats("generic energy", 2, 1, 1, 1.5))).isEmpty();
+                stats("weak once", 2, 1, 1, 1.35))).isEmpty();
     }
 
     @Test
@@ -305,6 +381,10 @@ class CandidateExtractionStepTest {
         return extract(step, "en", text);
     }
 
+    private List<String> extractFrench(String text) throws KeywordException {
+        return extract(step, "fr", text);
+    }
+
     private List<String> extract(CandidateExtractionStep extraction, String language, String text)
             throws KeywordException {
         return extraction.process(context(language, text)).getCandidates();
@@ -330,7 +410,7 @@ class CandidateExtractionStepTest {
         Map<String, CandidateStats> byTerm = new HashMap<>();
         Arrays.stream(candidates).forEach(candidate -> byTerm.put(candidate.getTerm(), candidate));
 
-        return step.topCandidateStats(Set.of("generic"), byTerm, 50).stream()
+        return step.topCandidateStats(byTerm, 50).stream()
                 .map(stats -> stats.getTerm())
                 .toList();
     }

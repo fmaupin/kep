@@ -7,6 +7,7 @@ The step combines:
 * language-specific stopword and generic-term filtering;
 * POS tagging through a language-independent POS abstraction;
 * unigram, bigram and trigram extraction;
+* extraction of French nouns joined by a link word;
 * punctuation-aware tokenization;
 * POS-pattern scoring;
 * frequency and chunk-coverage statistics;
@@ -33,7 +34,8 @@ POS normalization
       │
       ├── Unigrams
       ├── Bigrams
-      └── Trigrams
+      ├── Trigrams
+      └── Linked nouns (French)
       │
       ▼
 Lexical validation
@@ -97,7 +99,9 @@ Stopwords remove grammatical or function words that are unlikely to be useful ke
 
 Generic terms remove domain-independent words that may be syntactically valid but have insufficient keyword specificity.
 
-Both filters are applied to unigrams and to every token composing a multi-word candidate.
+Stopwords are rejected both as unigrams and inside multi-word candidates.
+
+A generic term is rejected as a unigram, but accepted in a multi-word candidate, because the other words make it specific: `îlot de chaleur`, `operating system`. An expression composed only of generic terms is rejected.
 
 This distinction is useful because a word can be linguistically meaningful while still being too generic to represent the document's subject matter.
 
@@ -165,6 +169,15 @@ The current patterns are:
 | PROPN + NOUN |    1.35 |
 | NOUN + PROPN |    1.35 |
 
+In English, a noun can qualify another one without any link (`source code`, `storage tank`), so two more patterns are accepted:
+
+| POS pattern   | Quality |
+| ------------- | ------: |
+| NOUN + NOUN   |    1.45 |
+| PROPN + PROPN |    1.45 |
+
+They are not used in French, where two adjacent nouns rarely form an expression.
+
 Additionally, the implementation explicitly requires that at least one of the two POS categories is a noun or proper name. This prevents purely adjectival or otherwise weak combinations from becoming candidates.
 
 **Trigram extraction**
@@ -182,7 +195,32 @@ Accepted patterns include:
 | ADJ + NOUN + NOUN   |    1.30 |
 | PROPN + NOUN + NOUN |    1.40 |
 
+In English only:
+
+| POS pattern           | Quality |
+| --------------------- | ------: |
+| ADJ + ADJ + NOUN      |    1.40 |
+| ADJ + ADJ + PROPN     |    1.40 |
+| NOUN + NOUN + NOUN    |    1.35 |
+| PROPN + PROPN + PROPN |    1.35 |
+
 This deliberately favors noun-phrase-like constructions rather than arbitrary three-word sequences.
+
+**French linked nouns**
+
+In French, two nouns are usually joined by a link word: `de`, `d'`, `du`, `des` or `à`. These expressions are extracted separately from bigrams and trigrams, because the link word is a stopword. An adjective may follow either noun.
+
+| Pattern                  | Example                  | Quality |
+| ------------------------ | ------------------------ | ------: |
+| noun + link + noun       | `pompe à chaleur`        |    1.45 |
+| noun + ADJ + link + noun | `plan local d'urbanisme` |    1.60 |
+| noun + link + noun + ADJ | `îlot de chaleur urbain` |    1.60 |
+
+A noun is a NOUN or a PROPN. The quality is higher with an adjective, so that the complete expression is preferred to its first words. The link word is not counted in the n-gram size.
+
+**French participles**
+
+The POS model often sees a verb in a participle that qualifies a noun: `plancher chauffant`, `toitures végétalisées`. In French, a verb ending like a participle (`-ant`, `-é` and their feminine and plural forms) is therefore handled as an adjective when it directly follows a noun.
 
 **Invalid POS filtering**
 
@@ -232,6 +270,8 @@ Hard boundaries currently include:
 ```
 
 Characters such as -, +, # and ' are retained inside tokens. This allows terms such as hyphenated expressions or technical identifiers to remain intact.
+
+In French, an elided word is separated from the next one: `l'eau` gives `l'` and `eau`. The typographic apostrophe is handled like the straight one.
 
 **Candidate statistics**
 
@@ -283,17 +323,16 @@ For unigrams:
 For n-gram components:
 
 * minimum token length: 2 characters;
-* stopwords rejected;
-* generic terms rejected;
-* purely numeric tokens rejected.
+* stopwords rejected, except the link word of French linked nouns;
+* purely numeric tokens rejected;
+* at least one word that is not a generic term.
 
 There is also a final candidate-level validation stage that verifies:
 
 * expected n-gram size;
 * positive frequency;
 * positive POS quality;
-* minimum quality for single-occurrence multi-word candidates;
-* absence of weak lexical constructions.
+* minimum quality for single-occurrence multi-word candidates.
 
 **Single-occurrence n-gram filtering**
 
@@ -308,16 +347,6 @@ If a bigram or trigram:
 it is rejected.
 
 This prevents weak one-off expressions from entering the candidate pool merely because they happen to match a syntactic pattern.
-
-**Generic-prefix filtering**
-
-The step also performs a second generic-term check at the expression level.
-
-For a multi-word candidate, the first token is checked against the generic-term dictionary.
-
-For example, if a generic lexical construction appears at the beginning of a phrase, the entire candidate can be rejected.
-
-This provides a lightweight mechanism for eliminating systematically weak noun phrases without requiring a complete linguistic grammar.
 
 **Candidate scoring**
 
@@ -462,7 +491,9 @@ The language-dependent components are isolated to:
 
 * stopword resources;
 * generic-term resources;
-* POS model selection.
+* POS model selection;
+* English noun sequences;
+* French linked nouns, participles and elided words.
 
 The use of the internal PosCategory abstraction is particularly important because it allows the same extraction and ranking logic to operate independently of the underlying POS tagset.
 

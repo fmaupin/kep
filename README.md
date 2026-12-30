@@ -156,7 +156,7 @@ The pipeline currently consists of the following stages:
     -   Automatic chunking-strategy selection
     -   Section, paragraph, adaptive, and fixed-size strategies
 3.  **Candidate Extraction**
-    -   Unigram, bigram, and trigram extraction
+    -   Unigram, bigram, trigram, and French linked noun extraction
     -   Stopword and generic-term filtering
     -   POS-based candidate validation
     -   Frequency and chunk-coverage scoring

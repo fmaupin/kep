@@ -99,6 +99,13 @@ class KeywordLocationServiceTest {
     }
 
     @Test
+    void findsExpressionsWithAPrepositionOrAnApostrophe() {
+        assertThat(findPages("pompe à chaleur", "La pompe à chaleur chauffe.")).containsExactly(1);
+        assertThat(findPages("budget d'acquisition", "Le budget d'acquisition", "le budget d\u2019acquisition"))
+                .containsExactly(1, 2);
+    }
+
+    @Test
     void sentenceEndingWithThePagePreventsExpression() {
         assertThat(findPages("rayonnement solaire", "Le rayonnement.", "Solaire ou non."))
                 .isEmpty();
