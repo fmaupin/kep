@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
@@ -70,13 +71,22 @@ class LlmRefinementStepRequestTest {
     }
 
     @Test
-    void submitsTheFirstTenKeywordsAndKeepsThemWithoutValidAnswer() throws Exception {
+    void submitsTwentyKeywordsAndKeepsTheFirstTenWithoutValidAnswer() throws Exception {
         OllamaStub ollama = new OllamaStub(client);
-        List<String> keywords = IntStream.range(0, 12).mapToObj(i -> "keyword-" + i).toList();
+        List<String> keywords = IntStream.range(0, 22).mapToObj(i -> "keyword-" + i).toList();
 
         assertThat(refine(client, "quality", keywords)).isEqualTo(keywords.subList(0, 10));
         assertThat(ollama.requests().getFirst().get("prompt").asString())
-                .contains("keyword-9").doesNotContain("keyword-10");
+                .contains("keyword-19", "Select the 10 most").doesNotContain("keyword-20");
+    }
+
+    @Test
+    void keepsAtMostTenKeywordsOfTheLlm() throws Exception {
+        OllamaStub ollama = new OllamaStub(client);
+        List<String> keywords = IntStream.range(0, 12).mapToObj(i -> "keyword-" + i).toList();
+        ollama.setLlmAnswer(keywords.stream().collect(Collectors.joining("\", \"", "[\"", "\"]")));
+
+        assertThat(refine(client, "quality", keywords)).isEqualTo(keywords.subList(0, 10));
     }
 
     @ParameterizedTest
