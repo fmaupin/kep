@@ -55,6 +55,14 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class LlmRefinementStep implements PipelineStep<ProcessingContext, ProcessingContext> {
 
+    /**
+     * Twice the number of keywords requested in the prompt, so that the LLM has a
+     * choice.
+     */
+    private static final int MAX_SUBMITTED_KEYWORDS = 20;
+
+    private static final int MAX_KEYWORDS = 10;
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client;
     private final URI uri;
@@ -76,7 +84,7 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
 
         List<String> top = ctx.getKeywords()
                 .stream()
-                .limit(10)
+                .limit(MAX_SUBMITTED_KEYWORDS)
                 .toList();
 
         String prompt = """
@@ -139,7 +147,9 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
 
             List<String> validated = keepSubmittedKeywords(refined, top);
 
-            ctx.setKeywords(validated.isEmpty() ? top : validated);
+            ctx.setKeywords((validated.isEmpty() ? top : validated).stream()
+                    .limit(MAX_KEYWORDS)
+                    .toList());
         } catch (IOException | JacksonException e) {
             throw new KeywordException("LLM refinement failed", e);
         } catch (InterruptedException e) {

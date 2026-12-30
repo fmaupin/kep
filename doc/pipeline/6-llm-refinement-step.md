@@ -9,7 +9,7 @@ This step is only executed in quality mode. In other modes, the processing conte
 The step performs the following operations:
 
 * Check whether LLM refinement is enabled.
-* Limit the input to the top 10 keywords produced by the previous selection step.
+* Limit the input to the top 20 keywords produced by the previous selection step.
 * Build a constrained prompt for the LLM.
 * Send the request to a local Ollama instance.
 * Parse the LLM response as a JSON array.
@@ -36,12 +36,12 @@ Consequently:
 
 **Input limitation**
 
-Only the first 10 keywords produced by KeywordSelectionStep are passed to the LLM:
+Only the first 20 keywords produced by KeywordSelectionStep are passed to the LLM, which must return 10 of them. Submitting more keywords than requested gives the LLM a real choice:
 
 ```
 List<String> top = ctx.getKeywords()
         .stream()
-        .limit(10)
+        .limit(MAX_SUBMITTED_KEYWORDS)
         .toList();
 ```
 
@@ -153,10 +153,12 @@ the LLM can introduce neither `wind turbine` nor `photovoltaic solar module`. Th
 
 **Fallback behavior**
 
-If the LLM returns keywords but none pass validation, the step falls back to the original top-10 list:
+If the LLM returns keywords but none pass validation, the step falls back to the first 10 submitted keywords. The final list is also limited to 10 keywords if the LLM returns more:
 
 ```
-ctx.setKeywords(validated.isEmpty() ? top : validated);
+ctx.setKeywords((validated.isEmpty() ? top : validated).stream()
+        .limit(MAX_KEYWORDS)
+        .toList());
 ```
 
 Therefore, an unsuccessful refinement does not normally result in an empty keyword list.
@@ -167,7 +169,7 @@ The overall behavior is:
 Selected keywords
        │
        ▼
-    Top 10
+    Top 20
        │
        ▼
    LLM/Qwen 2.5
@@ -230,7 +232,8 @@ This makes the potentially expensive LLM inference time measurable independently
 | LLM model                | `qwen2.5:7b`                   |
 | API                      | `/api/generate`                |
 | Streaming                | Disabled                       |
-| Input size               | Maximum 10 keywords            |
+| Input size               | Maximum 20 keywords            |
+| Output size              | Maximum 10 keywords            |
 | Expected output          | JSON array of strings          |
 | Output validation        | Submitted keyword check        |
 | Hallucination protection | Yes                            |
