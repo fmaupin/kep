@@ -298,7 +298,7 @@ class CandidateExtractionStepTest {
         assertThat(rank(
                 stats("machine learning", 2, 5, 1, 1.5),
                 stats("machine learning model", 3, 1, 1, 1.5),
-                stats("learning", 1, 1, 1, 0.85),
+                stats("learning", 1, 6, 1, 0.85),
                 stats("Machine  Learning", 2, 1, 1, 1.5),
                 stats("learning machine", 2, 1, 1, 1.5),
                 stats("battery", 1, 1, 1, 0.85)))
@@ -311,11 +311,34 @@ class CandidateExtractionStepTest {
     }
 
     @Test
-    void penalizesVeryFrequentSingleWords() {
-        double four = step.score(stats("energy", 1, 4, 1, 1.0));
-        double five = step.score(stats("energy", 1, 5, 1, 1.0));
+    void keepsAnExpressionAlsoUsedOutsideTheBestOne() {
+        assertThat(rank(
+                stats("cancer treatment", 2, 5, 1, 1.5),
+                stats("cancer", 1, 7, 1, 0.85)))
+                .containsExactly("cancer treatment", "cancer");
+    }
 
-        assertThat(five).isLessThan(four);
+    @Test
+    void keepsALongerExpressionOnlyWhenRepeated() {
+        assertThat(rank(
+                stats("source code", 2, 9, 1, 1.5),
+                stats("source code licence", 3, 2, 1, 1.5),
+                stats("source code owner", 3, 1, 1, 1.5)))
+                .containsExactly("source code", "source code licence");
+        assertThat(rank(
+                stats("eau potable", 2, 9, 1, 1.5),
+                stats("l'eau potable", 2, 2, 1, 1.5)))
+                .containsExactly("eau potable");
+    }
+
+    @Test
+    void doesNotPenalizeFrequentSingleWords() {
+        assertThat(step.score(stats("energy", 1, 5, 1, 1.0)))
+                .isGreaterThan(step.score(stats("energy", 1, 4, 1, 1.0)));
+        assertThat(rank(
+                stats("cancer", 1, 20, 5, 0.85),
+                stats("local study", 2, 1, 1, 1.4)))
+                .containsExactly("cancer", "local study");
     }
 
     @Test

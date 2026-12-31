@@ -162,13 +162,12 @@ The pipeline currently consists of the following stages:
     -   Frequency and chunk-coverage scoring
     -   Lexical redundancy filtering
 4.  **Embedding**
-    -   Local semantic embeddings through Ollama
+    -   Local semantic embeddings of the candidates and chunks through Ollama
     -   `bge-m3`
     -   Batch processing
     -   Persistent disk cache
 5.  **Keyword Selection**
-    -   Document embedding
-    -   Cosine similarity
+    -   Cosine similarity with the closest chunk of the document
     -   Semantic + lexical hybrid relevance
     -   Minimum relevance filtering
     -   Maximal Marginal Relevance (MMR)

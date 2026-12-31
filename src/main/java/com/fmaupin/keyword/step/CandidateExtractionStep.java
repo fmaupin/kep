@@ -72,9 +72,9 @@ public class CandidateExtractionStep
     private static final int MIN_NGRAM_TOKEN_LENGTH = 2;
 
     /*
-     * N-gram bonuses.
+     * N-gram bonuses. A single word has none, but no penalty either: it is often the
+     * main subject of the document.
      */
-    private static final double UNIGRAM_BONUS = 0.70;
     private static final double BIGRAM_BONUS = 1.20;
     private static final double TRIGRAM_BONUS = 1.10;
 
@@ -90,11 +90,16 @@ public class CandidateExtractionStep
      */
     private static final double MIN_SINGLE_OCCURRENCE_NGRAM_POS = 1.40;
 
-    /**
-     * Threshold for high-frequency unigrams - penalty for too frequent unigrams.
+    /*
+     * An expression contained in a better one is kept if it is also used on its own
+     * at least this number of times.
      */
-    private static final int HIGH_FREQUENCY_UNIGRAM_THRESHOLD = 5;
-    private static final double HIGH_FREQUENCY_UNIGRAM_PENALTY = 0.75;
+    private static final int MIN_INDEPENDENT_OCCURRENCES = 2;
+
+    /*
+     * An expression that contains a better one is kept if it is repeated.
+     */
+    private static final int MIN_LONGER_EXPRESSION_FREQUENCY = 2;
 
     /*
      * Bonus for n-grams that appear in multiple chunks.
@@ -1100,7 +1105,6 @@ public class CandidateExtractionStep
      * × chunk coverage
      * × ngram bonus
      * × POS quality
-     * × frequency penalty
      * × specificity bonus
      */
     double score(
@@ -1133,9 +1137,6 @@ public class CandidateExtractionStep
          * Multi-word expression bonus.
          */
         double ngramBonus = switch (candidate.getNgramSize()) {
-            case 1 ->
-                UNIGRAM_BONUS;
-
             case 2 ->
                 BIGRAM_BONUS;
 
@@ -1145,16 +1146,6 @@ public class CandidateExtractionStep
             default ->
                 1.0;
         };
-
-        /**
-         * Penalty for too frequent unigrams.
-         */
-        double frequencyPenalty = 1.0;
-
-        if (candidate.getNgramSize() == 1
-                && candidate.getFrequency() >= HIGH_FREQUENCY_UNIGRAM_THRESHOLD) {
-            frequencyPenalty = HIGH_FREQUENCY_UNIGRAM_PENALTY;
-        }
 
         /**
          * Specificity bonus for n-grams.
@@ -1170,14 +1161,12 @@ public class CandidateExtractionStep
                 * chunkScore
                 * ngramBonus
                 * posQuality
-                * frequencyPenalty
                 * specificityBonus;
     }
 
     private double specificityBonus(
             CandidateStats candidate) {
         return switch (candidate.getNgramSize()) {
-            case 1 -> 0.90;
             case 2 -> 1.15;
             case 3 -> 1.20;
             default -> 1.0;
@@ -1249,13 +1238,20 @@ public class CandidateExtractionStep
          * 
          * machine learning
          * machine learning algorithm
+         *
+         * The occurrences of the longer one are also counted in the shorter one.
          */
+        if (containsTokenSequence(
+                existingTokens,
+                candidateTokens)) {
+            return candidate.getFrequency() < existing.getFrequency() + MIN_INDEPENDENT_OCCURRENCES;
+        }
+
         return containsTokenSequence(
                 candidateTokens,
                 existingTokens)
-                || containsTokenSequence(
-                        existingTokens,
-                        candidateTokens);
+                && (candidate.getFrequency() < MIN_LONGER_EXPRESSION_FREQUENCY
+                        || candidate.getNgramSize() <= existing.getNgramSize());
     }
 
     private List<String> tokenizeTerm(

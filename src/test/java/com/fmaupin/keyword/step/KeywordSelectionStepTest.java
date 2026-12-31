@@ -102,16 +102,23 @@ class KeywordSelectionStepTest {
     }
 
     @Test
-    void computesTheMeanOfVectors() {
-        assertThat(step.mean(List.of(new float[] { 1f, 2f }, new float[] { 3f, 6f }))).containsExactly(2f, 4f);
+    void comparesEachCandidateWithTheClosestChunk() {
+        List<float[]> chunks = List.of(VECTOR, new float[] { 0f, 1f });
+
+        assertThat(step.semanticRelevances(List.of(VECTOR, new float[] { 0f, 2f }, new float[] { 1f, 1f }), chunks))
+                .containsExactly(new double[] { 1.0, 1.0, Math.sqrt(0.5) }, within(1e-6));
     }
 
     @Test
-    void rejectsMeanWithoutVectorsOrWithDifferentDimensions() {
-        assertThatThrownBy(() -> step.mean(null)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> step.mean(List.of())).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> step.mean(List.of(VECTOR, new float[1])))
-                .hasMessage("Embedding dimension mismatch");
+    void expressesTheRelevanceRelativeToTheBestCandidate() {
+        assertThat(step.semanticRelevances(List.of(new float[] { 1f, 1f }, new float[] { 1f, 3f }), List.of(VECTOR)))
+                .containsExactly(new double[] { 1.0, Math.sqrt(0.2) }, within(1e-6));
+    }
+
+    @Test
+    void givesNoRelevanceWithoutSimilarChunk() {
+        assertThat(step.semanticRelevances(List.of(VECTOR), List.of())).containsExactly(0.0);
+        assertThat(step.semanticRelevances(List.of(VECTOR), List.of(new float[] { -1f, 0f }))).containsExactly(0.0);
     }
 
     @Test
@@ -131,6 +138,7 @@ class KeywordSelectionStepTest {
         ProcessingContext ctx = new ProcessingContext();
         ctx.setCandidates(candidates);
         ctx.setCandidateEmbeddings(embeddings);
+        ctx.setChunkEmbeddings(List.of(VECTOR));
         ctx.setCandidateScores(scores == null ? null : new HashMap<>(scores));
 
         return step.process(ctx).getKeywords();

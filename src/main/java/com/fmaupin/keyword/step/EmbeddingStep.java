@@ -72,20 +72,29 @@ public class EmbeddingStep implements PipelineStep<ProcessingContext, Processing
     public ProcessingContext process(ProcessingContext ctx) throws KeywordException {
         ctx.getBenchmark().start();
 
-        List<String> chunks = ctx.getCandidates();
+        ctx.setCandidateEmbeddings(embed(ctx.getCandidates()));
+        ctx.setChunkEmbeddings(embed(ctx.getChunks()));
 
+        ctx.getBenchmark().end("Embeddings");
+        return ctx;
+    }
+
+    /**
+     * Returns the embeddings in the order of the texts.
+     */
+    private List<float[]> embed(List<String> texts) throws KeywordException {
         // cache lookup
         Map<String, float[]> embeddingsMap = new HashMap<>();
         List<String> toEmbed = new ArrayList<>();
 
-        for (String chunk : chunks) {
+        for (String text : texts) {
             try {
-                String key = DiskCache.hash(chunk);
+                String key = DiskCache.hash(text);
 
                 if (cache.exists(key)) {
-                    embeddingsMap.put(chunk, cache.load(key));
+                    embeddingsMap.put(text, cache.load(key));
                 } else {
-                    toEmbed.add(chunk);
+                    toEmbed.add(text);
                 }
             } catch (Exception e) {
                 throw new KeywordException("Cache error", e);
@@ -116,14 +125,9 @@ public class EmbeddingStep implements PipelineStep<ProcessingContext, Processing
         }
 
         // restore original order
-        List<float[]> ordered = chunks.stream()
+        return texts.stream()
                 .map(embeddingsMap::get)
                 .toList();
-
-        ctx.setCandidateEmbeddings(ordered);
-
-        ctx.getBenchmark().end("Embeddings");
-        return ctx;
     }
 
     @SuppressWarnings("unchecked")

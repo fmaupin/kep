@@ -40,6 +40,7 @@ public class ProcessingContext {
     private List<String> pages;
 
     private List<String> chunks;
+    private List<float[]> chunkEmbeddings = List.of();
 
     private List<float[]> candidateEmbeddings;
     private List<String> candidates;

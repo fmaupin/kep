@@ -1,11 +1,12 @@
-The `EmbeddingStep` is responsible for converting the candidate keywords produced by the previous pipeline stage into dense numerical vector representations, called embeddings. These vectors are later used by the `KeywordSelectionStep` to measure semantic similarity and perform diversity-aware keyword selection.
+The `EmbeddingStep` is responsible for converting the candidate keywords produced by the previous pipeline stage, and the chunks of the document, into dense numerical vector representations, called embeddings. These vectors are later used by the `KeywordSelectionStep` to measure semantic similarity and perform diversity-aware keyword selection.
 
 **Main responsibilities**
 
 * Generate embeddings for candidate keywords
+* Generate embeddings for the document chunks, with which the candidates are compared
 * Reuse previously computed embeddings through a persistent disk cache
 * Batch requests to the local `Ollama` embedding service
-* Restore embeddings to the exact order of the original candidate list
+* Restore embeddings to the exact order of the original candidate and chunk lists
 * Store the resulting vectors in the ProcessingContext
 * Measure the execution time through the pipeline benchmark
 
@@ -19,7 +20,7 @@ http://localhost:11434/api/embed
 
 with the `bge-m3` embedding model. The address of the server is configurable (`ollama.base-url`).
 
-The request contains a list of candidate terms:
+The request contains a list of candidate terms, or of chunks:
 
 ```
 {
@@ -93,22 +94,22 @@ This distinction is important because two keywords can be lexically different wh
 
 One of the most important technical characteristics of this step is its use of a persistent DiskCache.
 
-Before calling `Ollama`, every candidate is checked against the cache:
+Before calling `Ollama`, every candidate and every chunk is checked against the cache:
 
 ```
-String key = DiskCache.hash(chunk);
+String key = DiskCache.hash(text);
 
 
 if (cache.exists(key)) {
-    embeddingsMap.put(chunk, cache.load(key));
+    embeddingsMap.put(text, cache.load(key));
 } else {
-    toEmbed.add(chunk);
+    toEmbed.add(text);
 }
 ```
 
 The cache directory is configurable (`cache.embeddings.directory`, `cache/embeddings` by default).
 
-The cache key is generated from the candidate text using `DiskCache.hash()`.
+The cache key is generated from the text using `DiskCache.hash()`. Only the vectors are stored, not the text of the document.
 
 Consequently, if the same candidate has already been embedded during an earlier document-processing run, the application can reuse the existing vector without invoking Ollama again.
 
@@ -128,7 +129,7 @@ The cache is also beneficial for a **file-by-file processing architecture**, whe
 
 **Batch processing**
 
-Candidates that are not found in the cache are processed in batches of 8:
+Texts that are not found in the cache are processed in batches of 8:
 
 ```
 private static final int BATCH_SIZE = 8;
@@ -157,20 +158,21 @@ The cache and batching logic deliberately use a `Map<String, float[]>` internall
 Map<String, float[]> embeddingsMap
 ```
 
-but the final vectors are reconstructed using the original candidate list:
+but the final vectors are reconstructed using the original list:
 
 ```
-List<float[]> ordered = chunks.stream()
+return texts.stream()
         .map(embeddingsMap::get)
         .toList();
 ```
 
 This is an important implementation detail.
 
-The resulting list therefore has exactly the same ordering as:
+The resulting lists therefore have exactly the same ordering as:
 
 ```
 ctx.getCandidates()
+ctx.getChunks()
 ```
 
 For example:
@@ -272,7 +274,7 @@ For normalized vectors, cosine similarity is generally interpreted as:
 
 For the keyword extraction pipeline, this allows the next stage to answer questions such as:
 
-"How semantically related is this candidate keyword to the overall document ?"
+"How semantically related is this candidate keyword to a part of the document ?"
 
 **Role in the overall pipeline**
 
@@ -348,13 +350,13 @@ The log:
 EmbeddingStep: 50 cached / 0 to compute
 ```
 
-is particularly useful for diagnosing performance. In this example, all 50 candidates were already available in the cache, so no `Ollama` inference was required.
+is particularly useful for diagnosing performance. It is displayed twice, for the candidates then for the chunks. In this example, all 50 candidates were already available in the cache, so no `Ollama` inference was required.
 
 **Summary**
 
-`EmbeddingStep` converts the lexical candidate keywords into dense semantic vectors using the local bge-m3 model through `Ollama`. 
+`EmbeddingStep` converts the lexical candidate keywords and the document chunks into dense semantic vectors using the local bge-m3 model through `Ollama`. 
 
-It is optimized for repeated document processing through persistent disk caching and minimizes inference overhead by batching uncached candidates in groups of eight. 
+It is optimized for repeated document processing through persistent disk caching and minimizes inference overhead by batching uncached texts in groups of eight. 
 
 The step guarantees that the resulting embedding list preserves the exact order of the original candidates, allowing subsequent keyword-selection algorithms to associate each vector with its corresponding candidate deterministically.
 
