@@ -2,7 +2,7 @@ The `KeywordSelectionStep` is responsible for selecting the final set of keyword
 
 Unlike the previous extraction stage, which primarily evaluates lexical frequency, POS patterns and chunk coverage, this step combines three complementary signals:
 
-* Semantic relevance — how close a candidate is to the overall document in embedding space.
+* Semantic relevance — how close a candidate is to a part of the document in embedding space.
 * Lexical relevance — how strong the candidate was according to the previous extraction/ranking stage.
 * Semantic diversity — how different a candidate is from keywords that have already been selected.
 
@@ -15,10 +15,9 @@ Candidate keywords
         │
         ├── Candidate embeddings
         │
+        ├── Chunk embeddings
+        │
         └── Lexical candidate scores
-                │
-                ▼
-       Document embedding
                 │
                 ▼
       Semantic relevance
@@ -39,79 +38,6 @@ Candidate keywords
 ```
 
 The implementation is therefore a semantic reranking and diversification stage, rather than another candidate-extraction mechanism.
-
-**Document representation**
-
-The first operation is to construct a single vector representing the document:
-
-```
-float[] documentEmbedding = mean(embeddings);
-```
-
-The implementation computes the arithmetic mean vector of all candidate embeddings.
-
-For vectors:
-
-```
-v1​,v2​,...,vn​
-```
-
-the document representation is:
-
-$$
-D = \frac{1}{n}\sum_{i=1}^{n} v_i
-$$
-
-For each dimension `j`:
-
-$$
-D_j = \frac{1}{n}\sum_{i=1}^{n} v_{ij}
-$$
-
-This creates a document-level semantic centroid based on the candidate terms.
-
-*Why use the mean ?*
-
-The candidate embeddings already represent expressions extracted from the document. Their average provides a compact approximation of the semantic center of gravity of those candidates.
-
-A candidate whose embedding is close to this centroid is considered semantically representative of the document.
-
-This approach is deliberately lightweight: it does not require another LLM request or a separate document embedding API call.
-
-**Embedding dimension consistency**
-
-The `mean()` method verifies that all embeddings have the same dimensionality:
-
-```
-if (vector.length != dimension) {
-    throw new IllegalArgumentException(
-        "Embedding dimension mismatch");
-}
-```
-
-This is mathematically necessary because vectors can only be added or averaged when they belong to the same vector space.
-
-For example:
-
-```
-[0.2, 0.4, 0.1]
-+
-[0.3, 0.1, 0.8]
-```
-
-is valid.
-
-But:
-
-```
-[0.2, 0.4, 0.1]
-+
-[0.3, 0.1]
-```
-
-is not.
-
-This validation protects the subsequent similarity calculations from invalid input.
 
 **Lexical relevance normalization**
 
@@ -163,15 +89,21 @@ The implementation deliberately does not use min-max normalization. It uses norm
 
 **Semantic relevance**
 
-For every candidate, the implementation computes:
+Each candidate is compared with every chunk of the document, and the highest similarity is kept:
 
 ```
-double semanticRelevance = cosine(
-    documentEmbedding,
-    embedding);
+chunks.stream()
+        .mapToDouble(chunk -> cosine(chunk, candidate))
+        .max()
 ```
 
-This is the cosine similarity between the candidate embedding and the document embedding.
+*Why the closest chunk rather than the whole document ?*
+
+A long document deals with several subjects. A subject developed in a single part of it is close to that part, but far from the average of the document. Comparing the candidates with each other, rather than with the text, would also favor those that resemble the other candidates.
+
+A short expression is always less similar to a whole paragraph than to another expression. The similarities are therefore divided by the highest one, like the lexical scores: the closest candidate receives `1.0`. If no candidate is similar to the text, the semantic relevance is 0 for all of them.
+
+The similarity used is the cosine similarity between the candidate embedding and the chunk embedding.
 
 For two vectors **A** and **B**:
 
@@ -545,10 +477,10 @@ For candidate c:
 *Semantic relevance*
 
 $$
-S(c) = \operatorname{cosine}(D, E_c)
+S(c) = \frac{\max_{k \in K} \operatorname{cosine}(k, E_c)}{\max_{x \in C} \max_{k \in K} \operatorname{cosine}(k, E_x)}
 $$
 
-where `D` is the mean document embedding and `Ec` is the candidate embedding.
+where `K` is the set of chunk embeddings, `C` the set of candidates and `Ec` the candidate embedding.
 
 *Normalized lexical relevance*
 
@@ -611,7 +543,7 @@ EmbeddingStep
  ▼
 KeywordSelectionStep
  │
- ├── document semantic representation
+ ├── comparison with the document chunks
  ├── semantic relevance
  ├── lexical relevance
  ├── hybrid relevance
@@ -637,7 +569,7 @@ while:
 
 `KeywordSelectionStep` performs the final algorithmic selection of keywords before optional LLM refinement. It combines the lexical scores produced by candidate extraction with semantic similarity derived from `bge-m3` embeddings.
 
-A document-level embedding is approximated by averaging all candidate vectors, and cosine similarity is used to measure each candidate's semantic relevance to this representation. The semantic and normalized lexical signals are combined with weights of `65%` and `35%`, respectively.
+Cosine similarity measures how close each candidate is to the closest chunk of the document, relative to the best candidate. The semantic and normalized lexical signals are combined with weights of `65%` and `35%`, respectively.
 
 Candidates below a hybrid relevance threshold of `0.45` are discarded. The remaining candidates are then selected using a greedy Maximum Marginal Relevance algorithm with `λ=0.70`, favoring highly relevant keywords while penalizing candidates that are semantically redundant with already selected keywords.
 

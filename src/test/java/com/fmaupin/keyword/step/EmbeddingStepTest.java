@@ -88,6 +88,19 @@ class EmbeddingStepTest {
     }
 
     @Test
+    void embedsTheChunksOfTheDocument() throws KeywordException {
+        ProcessingContext ctx = new ProcessingContext();
+        ctx.setCandidates(List.of("wind"));
+        ctx.setChunks(List.of("The wind blows.", "The sun shines."));
+
+        new EmbeddingStep(client, cache, BASE_URL).process(ctx);
+
+        assertThat(ctx.getCandidateEmbeddings()).hasSize(1);
+        assertThat(ctx.getChunkEmbeddings()).containsExactly(
+                OllamaStub.embedding("The wind blows."), OllamaStub.embedding("The sun shines."));
+    }
+
+    @Test
     void failsWhenTheCacheCannotBeRead() throws IOException {
         cache = mock(DiskCache.class);
         when(cache.exists(any())).thenReturn(true);
@@ -140,6 +153,7 @@ class EmbeddingStepTest {
     private List<float[]> embed(HttpClient httpClient, List<String> candidates) throws KeywordException {
         ProcessingContext ctx = new ProcessingContext();
         ctx.setCandidates(candidates);
+        ctx.setChunks(List.of());
 
         return new EmbeddingStep(httpClient, cache, BASE_URL).process(ctx).getCandidateEmbeddings();
     }

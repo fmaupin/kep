@@ -356,7 +356,6 @@ frequency
 × chunk coverage
 × n-gram bonus
 × POS quality
-× frequency penalty
 × specificity bonus
 
 Frequency uses logarithmic scaling:
@@ -391,36 +390,23 @@ The current n-gram bonuses are:
 
 | Candidate type | Bonus |
 | -------------- | ----: |
-| Unigram        |  0.70 |
+| Unigram        |  1.00 |
 | Bigram         |  1.20 |
 | Trigram        |  1.10 |
 
-This deliberately favors multi-word expressions over isolated words, while keeping trigrams slightly below bigrams.
+This favors multi-word expressions over isolated words, while keeping trigrams slightly below bigrams.
 
 An additional specificity multiplier is applied:
 
 | Candidate type | Specificity |
 | -------------- | ----------: |
-| Unigram        |        0.90 |
+| Unigram        |        1.00 |
 | Bigram         |        1.15 |
 | Trigram        |        1.20 |
 
 Consequently, multi-word expressions benefit from two separate mechanisms: their n-gram bonus and their specificity multiplier.
 
-**High-frequency unigram penalty**
-
-Very frequent unigrams are explicitly penalized.
-
-When a unigram occurs at least five times:
-
-```
-HIGH_FREQUENCY_UNIGRAM_THRESHOLD = 5
-HIGH_FREQUENCY_UNIGRAM_PENALTY   = 0.75
-```
-
-its score is multiplied by `0.75`.
-
-The objective is to reduce the influence of words that are frequent but potentially too broad to be useful as document keywords.
+A unigram has neither bonus nor penalty, even when it is very frequent: the main subject of a document is often a single word that is repeated everywhere, such as `cancer`. The words that are too broad are removed by the generic-term lists.
 
 **Redundancy removal**
 
@@ -437,9 +423,16 @@ machine learning
 machine learning algorithm
 ```
 
-are considered redundant because one candidate contains the other as a contiguous token sequence.
+overlap because one candidate contains the other as a contiguous token sequence.
 
-The ranked candidate list is traversed from highest to lowest score, so the higher-ranked expression is retained while the redundant lower-ranked expression is discarded.
+The ranked candidate list is traversed from highest to lowest score, so the higher-ranked expression is retained. The lower-ranked one is discarded, unless it brings something more:
+
+| Lower-ranked expression               | Kept when                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| contained in the higher-ranked one    | it occurs at least 2 more times: it is also used on its own            |
+| longer than the higher-ranked one     | it occurs at least twice, and has more words (link words not included) |
+
+For example, if `cancer treatment` occurs 5 times and is ranked first, `cancer` is kept from 7 occurrences: 5 of them belong to `cancer treatment`, and the others are independent.
 
 This is a deliberately lexical redundancy mechanism; it does not use embeddings or semantic similarity. Semantic diversification is handled later by the embedding/MMR stage.
 

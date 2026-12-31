@@ -97,10 +97,12 @@ public class KeywordSelectionStep implements PipelineStep<ProcessingContext, Pro
 
                 /*
                  * ---------------------------------------------------------
-                 * 1. Document embedding
+                 * 1. Semantic relevance
                  * ---------------------------------------------------------
                  */
-                float[] documentEmbedding = mean(embeddings);
+                double[] semanticRelevances = semanticRelevances(
+                                embeddings,
+                                ctx.getChunkEmbeddings());
 
                 /*
                  * ---------------------------------------------------------
@@ -123,9 +125,7 @@ public class KeywordSelectionStep implements PipelineStep<ProcessingContext, Pro
 
                         float[] embedding = embeddings.get(i);
 
-                        double semanticRelevance = cosine(
-                                        documentEmbedding,
-                                        embedding);
+                        double semanticRelevance = semanticRelevances[i];
 
                         double lexicalRelevance = lexicalScores.getOrDefault(
                                         normalize(candidate),
@@ -217,38 +217,31 @@ public class KeywordSelectionStep implements PipelineStep<ProcessingContext, Pro
         }
 
         // =========================================================
-        // Document embedding
+        // Semantic relevance
         // =========================================================
 
-        float[] mean(
-                        List<float[]> vectors) {
+        /**
+         * Similarity of each candidate with the closest chunk, so that a subject
+         * developed in one part of a long document stays relevant.
+         *
+         * An expression is less similar to a text than to other expressions: the values
+         * are relative to the best candidate, like the lexical scores.
+         */
+        double[] semanticRelevances(
+                        List<float[]> candidates,
+                        List<float[]> chunks) {
+                double[] similarities = candidates.stream()
+                                .mapToDouble(candidate -> chunks.stream()
+                                                .mapToDouble(chunk -> cosine(chunk, candidate))
+                                                .max()
+                                                .orElse(0.0))
+                                .toArray();
 
-                if (vectors == null
-                                || vectors.isEmpty()) {
-                        throw new IllegalArgumentException(
-                                        "Cannot calculate mean of empty vectors");
-                }
+                double max = Arrays.stream(similarities).max().orElse(0.0);
 
-                int dimension = vectors.get(0).length;
-
-                float[] mean = new float[dimension];
-
-                for (float[] vector : vectors) {
-                        if (vector.length != dimension) {
-                                throw new IllegalArgumentException(
-                                                "Embedding dimension mismatch");
-                        }
-
-                        for (int i = 0; i < dimension; i++) {
-                                mean[i] += vector[i];
-                        }
-                }
-
-                for (int i = 0; i < dimension; i++) {
-                        mean[i] /= vectors.size();
-                }
-
-                return mean;
+                return max <= 0.0
+                                ? new double[similarities.length]
+                                : Arrays.stream(similarities).map(similarity -> similarity / max).toArray();
         }
 
         // =========================================================
