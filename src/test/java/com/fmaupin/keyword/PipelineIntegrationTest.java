@@ -30,6 +30,7 @@ import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -111,12 +112,13 @@ class PipelineIntegrationTest {
     @Test
     void refinesKeywordsInQualityMode() throws URISyntaxException {
         String file = resource("sample-fr.pdf");
-        String expected = texts(service.process(List.of(file), "fast")).getFirst();
-        ollama.setLlmAnswer("[\"" + expected + "\", \"mot inventé\"]");
+        String expected = texts(service.process(List.of(file), "fast")).getLast();
+        ollama.setUsefulness(Map.of(expected, 0.9));
 
         BatchResult result = service.process(List.of(file), "quality");
 
-        assertThat(texts(result)).containsExactly(expected);
+        checkKeywords(result, file);
+        assertThat(texts(result)).hasSize(10).startsWith(expected);
         assertThat(ollama.urls()).contains("http://ollama.test/api/generate");
     }
 
