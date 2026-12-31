@@ -1,21 +1,39 @@
-The `LlmRefinementStep` performs a final semantic and qualitative refinement of the keywords selected by the previous pipeline stage.
+The `LlmRefinementStep` selects the final keywords of the `quality` mode with a local Large Language Model (LLM), run by Ollama.
 
-It uses a local Large Language Model (LLM) through Ollama to remove redundant, generic, or insufficiently informative keywords while preserving the exact wording of the original candidates.
-
-This step is only executed in quality mode. In other modes, the processing context is returned unchanged.
+The LLM does not write any keyword. It gives a score to each candidate found by the previous steps, and the 10 best ones are kept. This step is only executed in quality mode. In other modes, the processing context is returned unchanged.
 
 **Responsibilities**
 
 The step performs the following operations:
 
 * Check whether LLM refinement is enabled.
-* Limit the input to the top 20 keywords produced by the previous selection step.
-* Build a constrained prompt for the LLM.
-* Send the request to a local Ollama instance.
-* Parse the LLM response as a JSON array.
-* Validate the returned keywords against the submitted keywords.
-* Replace the selected keywords with the validated LLM output.
-* Fall back to the original keywords if the LLM produces no valid result.
+* Gather the selected keywords and the other candidates, without their variants.
+* Ask the LLM, for each of them, whether it is a useful keyword of the document.
+* Read the probability of a positive answer.
+* Keep the 10 keywords with the highest probabilities.
+
+**Overall processing flow**
+
+```
+Selected keywords (max 20)
+       +
+Other candidates (max 50 in all)
+       │
+       ▼
+Removal of the variants
+       │
+       ▼
+One question per keyword  ──►  LLM (qwen2.5:7b)
+       │
+       ▼
+Probability of "Yes"
+       │
+       ▼
+Ranking by score, then by selection order
+       │
+       ▼
+Final keywords (max 10)
+```
 
 **Execution mode**
 
@@ -29,161 +47,56 @@ if (!"quality".equalsIgnoreCase(ctx.getMode())) {
 
 This is important because LLM inference is significantly more expensive than the deterministic processing performed by the preceding stages.
 
-Consequently:
+**Keywords submitted**
 
-* quality mode → LLM refinement is performed.
-* other modes → no LLM call is made and the existing keyword list is preserved.
+The keywords selected by `KeywordSelectionStep` come first, in their order, followed by the other candidates of `CandidateExtractionStep`. The LLM can therefore recover a candidate that the selection had left out.
 
-**Input limitation**
+Only the first variant of a keyword is submitted. `KeywordVariant` ignores the case, the plural and the elided articles: `solar panel` and `Solar panels` are the same keyword.
 
-Only the first 20 keywords produced by KeywordSelectionStep are passed to the LLM, which must return 10 of them. Submitting more keywords than requested gives the LLM a real choice:
+**One question per keyword**
+
+The LLM reads the first 2,500 characters of the document, which are enough to know its subject, then answers a closed question:
 
 ```
-List<String> top = ctx.getKeywords()
-        .stream()
-        .limit(MAX_SUBMITTED_KEYWORDS)
-        .toList();
+Extracted expression: "..."
+Is it a useful keyword? Answer Yes or No.
 ```
 
-The LLM is therefore not responsible for selecting keywords from the complete candidate pool. Semantic ranking and diversity selection have already been performed by the previous step.
+The prompt defines a useful keyword (a precise subject, object, technique, organisation or concept that a reader could type in a search engine) and a bad one (too generic, truncated, badly formed or off topic).
 
-The LLM acts as a final qualitative filter rather than as the primary keyword extraction mechanism.
+Judging each keyword alone is more reliable than asking for a choice in a list: the answer does not depend on the order of the list, and the LLM can neither forget a keyword nor make one up.
+
+The start of the prompt is the same for all the keywords of a document. Ollama keeps it in memory, so that only the end is read again for each keyword.
+
+**Score**
+
+The LLM generates a single word (`num_predict = 1`), the most likely one (`temperature = 0`). The option `logprobs` returns the probabilities of the most likely first words. The score is the share of "Yes":
+
+$$
+\operatorname{score} = \frac{P(\text{Yes})}{P(\text{Yes}) + P(\text{No})}
+$$
+
+The score is 0 if "Yes" is not one of these words.
+
+Scores are rounded to the nearest 0.05. Two keywords with the same rounded score keep the order of the previous step, because such a small difference is not meaningful.
+
+The same question may get a slightly different probability from one run to another, even at temperature 0. The order of the keywords, and one or two keywords of the list, can therefore change between two runs on the same document.
+
+**Versions of Ollama without probabilities**
+
+Ollama returns the probabilities since version 0.12.11. With an older version, the word generated is used: 1 for "Yes", 0 for any other answer. The keywords accepted by the LLM are then ranked in the order of the previous step. The results measured are equivalent.
 
 **LLM model and communication**
 
-The step communicates with a locally running Ollama server using the /api/generate endpoint:
+The step uses the /api/generate endpoint of the local Ollama server:
 
 ```
 http://localhost:11434/api/generate
 ```
 
-The address of the server is configurable (`ollama.base-url`).
+The address of the server is configurable (`ollama.base-url`). The model is `qwen2.5:7b`.
 
-The configured model is:
-
-```
-qwen2.5:7b
-```
-
-The request is performed using Java's built-in HttpClient.
-
-The HTTP request has a timeout of 120 seconds, reflecting the potentially high latency of local LLM inference.
-
-Streaming is explicitly disabled:
-
-```
-"stream": false
-```
-
-This allows the complete generated response to be processed as a single JSON response.
-
-**Prompt constraints**
-
-The prompt strongly constrains the LLM's behavior.
-
-The model is instructed to:
-
-* remove redundant or synonymous keywords;
-* remove generic or insufficiently informative terms;
-* prefer specific and meaningful keywords;
-* never invent new keywords;
-* never rephrase keywords;
-* never translate keywords;
-* never correct spelling;
-* preserve the original capitalization and wording;
-* return exactly 10 keywords when at least 10 valid candidates are available;
-* return fewer only when fewer than 10 meaningful candidates exist;
-* return only a JSON array.
-
-The most important constraint is that the LLM must select keywords from the supplied list rather than generate new terminology.
-
-This makes the LLM a controlled reranking/filtering component, rather than an open-ended text generation component.
-
-**Structured output**
-
-The expected response format is:
-
-```
-["keyword1", "keyword2", "keyword3"]
-```
-
-The response is first extracted using extractJsonArray().
-
-This method searches for the first [ and the last ]:
-
-```
-int start = input.indexOf('[');
-int end = input.lastIndexOf(']');
-```
-
-This provides some tolerance to an LLM response that accidentally contains additional text around the JSON array.
-
-If no valid array boundaries can be found, the step raises a KeywordException.
-
-The extracted content is then deserialized using Jackson into:
-
-```
-List<String>
-```
-
-**Output validation**
-
-Because an LLM cannot be assumed to follow the prompt perfectly, the generated keywords are validated before being accepted.
-
-A returned keyword is accepted only if it is one of the keywords submitted to the LLM:
-
-```
-List<String> validated = keepSubmittedKeywords(refined, top);
-```
-
-* The whole expression is compared, not its individual words.
-* Case and spacing are ignored, and the submitted form is kept.
-* Duplicates are removed.
-* The order returned by the LLM is preserved.
-* Ignored keywords are logged as warnings.
-
-For example, if the submitted keywords contain:
-
-```
-solar module
-photovoltaic solar
-```
-
-the LLM can introduce neither `wind turbine` nor `photovoltaic solar module`. The second one only uses submitted words, but the expression may not appear in the document, so no page could be associated with it.
-
-**Fallback behavior**
-
-If the LLM returns keywords but none pass validation, the step falls back to the first 10 submitted keywords. The final list is also limited to 10 keywords if the LLM returns more:
-
-```
-ctx.setKeywords((validated.isEmpty() ? top : validated).stream()
-        .limit(MAX_KEYWORDS)
-        .toList());
-```
-
-Therefore, an unsuccessful refinement does not normally result in an empty keyword list.
-
-The overall behavior is:
-
-```
-Selected keywords
-       │
-       ▼
-    Top 20
-       │
-       ▼
-   LLM/Qwen 2.5
-       │
-       ▼
- JSON array
-       │
-       ▼
-Submitted keyword check
-       │
-       ├── valid results ──► refined keywords
-       │
-       └── no valid result ─► original top 10
-```
+The requests are sent one after the other with Java's built-in HttpClient, with a timeout of 120 seconds each. Streaming is disabled, so that each answer is a single JSON object.
 
 **Error handling**
 
@@ -191,7 +104,6 @@ Several failure conditions are explicitly handled:
 
 * non-HTTP-200 Ollama responses;
 * missing response field;
-* missing JSON array in the generated response;
 * JSON parsing errors;
 * HTTP communication errors;
 * interrupted requests.
@@ -202,17 +114,17 @@ HTTP and parsing failures are wrapped in KeywordException:
 throw new KeywordException("LLM refinement failed", e);
 ```
 
-If the thread is interrupted, the interruption flag is restored:
+If the thread is interrupted, the keywords of the previous step are kept and the interruption flag is restored:
 
 ```
 Thread.currentThread().interrupt();
 ```
 
-This is important for correct Java concurrency behavior.
+**Logging and benchmarking**
 
-**Benchmarking**
+The number of keywords scored and the final list are logged. The score of each keyword is logged in debug.
 
-Like the other pipeline stages, the step integrates with the application's benchmarking mechanism:
+The duration is measured independently from the other processing stages:
 
 ```
 ctx.getBenchmark().start();
@@ -220,27 +132,25 @@ ctx.getBenchmark().start();
 ctx.getBenchmark().end("Llm refinement");
 ```
 
-This makes the potentially expensive LLM inference time measurable independently from the other processing stages.
+It depends on the number of candidates, not on the length of the document: about 15 to 20 seconds per document for 50 candidates, with a 4 GB GPU.
 
 **Technical characteristics**
 
-| Property                 | Implementation                 |
-| ------------------------ | ------------------------------ |
-| Pipeline order           | `6`                            |
-| Execution mode           | `quality` only                 |
-| LLM runtime              | Ollama                         |
-| LLM model                | `qwen2.5:7b`                   |
-| API                      | `/api/generate`                |
-| Streaming                | Disabled                       |
-| Input size               | Maximum 20 keywords            |
-| Output size              | Maximum 10 keywords            |
-| Expected output          | JSON array of strings          |
-| Output validation        | Submitted keyword check        |
-| Hallucination protection | Yes                            |
-| Fallback                 | Original top-10 keywords       |
-| HTTP timeout             | 120 seconds                    |
-| Benchmarking             | Yes                            |
-| External/cloud LLM       | No                             |
+| Property                 | Implementation                           |
+| ------------------------ | ---------------------------------------- |
+| Pipeline order           | `6`                                      |
+| Execution mode           | `quality` only                           |
+| LLM runtime              | Ollama                                   |
+| LLM model                | `qwen2.5:7b`                             |
+| API                      | `/api/generate`                          |
+| Requests                 | One per keyword, about 50 per document   |
+| Text submitted           | First 2,500 characters                   |
+| Expected answer          | `Yes` or `No`, with its probability      |
+| Output size              | Maximum 10 keywords                      |
+| Hallucination protection | The LLM does not write keywords          |
+| HTTP timeout             | 120 seconds per request                  |
+| Benchmarking             | Yes                                      |
+| External/cloud LLM       | No                                       |
 
 **Role in the overall pipeline**
 
@@ -267,16 +177,13 @@ Embedding generation
 Semantic + lexical selection + MMR
  │
  ▼
-Top keywords
+Selected keywords + other candidates
  │
  ▼
-LLM qualitative refinement
+Score of each keyword by the LLM
  │
  ▼
 Final keywords
 ```
 
-The architectural separation is intentional: deterministic NLP and embedding-based processing perform the main extraction and ranking, while the LLM is used only at the end to apply higher-level semantic judgment such as redundancy, specificity, and informativeness.
-
-This limits the LLM's influence and reduces the risk of hallucination, while still allowing it to perform a qualitative distinction that is difficult to express entirely through deterministic scoring rules.
-
+The architectural separation is intentional: deterministic NLP and embedding-based processing find the candidates and rank them, while the LLM only judges whether each one is a good keyword for the subject of the document. Every final keyword therefore comes from the text.

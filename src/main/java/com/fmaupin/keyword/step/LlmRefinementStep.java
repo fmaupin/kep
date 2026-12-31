@@ -27,23 +27,27 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import com.fmaupin.keyword.exceptions.KeywordException;
+import com.fmaupin.keyword.helper.KeywordVariant;
 import com.fmaupin.keyword.model.ProcessingContext;
 import com.fmaupin.keyword.pipeline.PipelineStep;
 
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -55,13 +59,35 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class LlmRefinementStep implements PipelineStep<ProcessingContext, ProcessingContext> {
 
-    /**
-     * Twice the number of keywords requested in the prompt, so that the LLM has a
-     * choice.
-     */
-    private static final int MAX_SUBMITTED_KEYWORDS = 20;
-
     private static final int MAX_KEYWORDS = 10;
+
+    /**
+     * The start of the document is enough to know its subject.
+     */
+    private static final int MAX_EXCERPT_LENGTH = 2500;
+
+    /**
+     * Two close scores are considered as equal: the order of the previous step is
+     * then kept.
+     */
+    private static final double SCORE_PRECISION = 0.05;
+
+    /**
+     * Number of possible first words returned with their probability.
+     */
+    private static final int TOP_ANSWERS = 8;
+
+    private static final String PROMPT = """
+            Document:
+            %s
+
+            A useful keyword names a precise subject, object, technique, organisation or concept of this document, \
+            that a reader could type in a search engine. A bad keyword is too generic, truncated, badly formed \
+            (words that do not belong together), or off topic.
+
+            Extracted expression: "%s"
+            Is it a useful keyword? Answer Yes or No.
+            """;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client;
@@ -82,74 +108,8 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
 
         ctx.getBenchmark().start();
 
-        List<String> top = ctx.getKeywords()
-                .stream()
-                .limit(MAX_SUBMITTED_KEYWORDS)
-                .toList();
-
-        String prompt = """
-                Here is a list of candidate keywords automatically extracted from a document.
-
-                Select the 10 most representative keywords according to these rules:
-                - Remove redundant or synonymous keywords; keep the most representative one.
-                - Remove keywords that are too generic or not informative enough.
-                - Prefer specific and meaningful keywords over broad terms.
-                - Do not invent new keywords.
-                - Do not rephrase, translate, or correct spelling.
-                - Each selected keyword MUST be copied EXACTLY as it appears in the input list.
-
-                IMPORTANT:
-                - Return exactly 10 keywords if at least 10 valid candidates are provided.
-                - Preserve the original spelling, wording, and capitalization of every selected keyword.
-                - Return fewer than 10 only if fewer than 10 valid and meaningful keywords are available.
-
-                Keywords:
-                %s
-
-                Return ONLY a valid JSON array of strings.
-                No explanation, no text, no markdown.
-
-                Example:
-                ["keyword1", "keyword2", "keyword3"]
-                """.formatted(top);
-
         try {
-            String body = mapper.writeValueAsString(Map.of(
-                    "model", "qwen2.5:7b",
-                    "prompt", prompt,
-                    "stream", false));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(uri)
-                    .timeout(Duration.ofSeconds(120))
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
-                    .header("Content-Type", "application/json")
-                    .build();
-
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() != 200) {
-                throw new KeywordException("Ollama has returned the status " + response.statusCode()
-                        + " : " + response.body());
-            }
-
-            Map<?, ?> json = mapper.readValue(response.body(), Map.class);
-            String raw = (String) json.get("response");
-
-            if (raw == null) {
-                throw new KeywordException("No 'response' field in Ollama response : " + response.body());
-            }
-
-            String cleanedJson = extractJsonArray(raw);
-
-            List<String> refined = mapper.readValue(cleanedJson, new TypeReference<List<String>>() {
-            });
-
-            List<String> validated = keepSubmittedKeywords(refined, top);
-
-            ctx.setKeywords((validated.isEmpty() ? top : validated).stream()
-                    .limit(MAX_KEYWORDS)
-                    .toList());
+            ctx.setKeywords(bestKeywords(ctx));
         } catch (IOException | JacksonException e) {
             throw new KeywordException("LLM refinement failed", e);
         } catch (InterruptedException e) {
@@ -162,47 +122,105 @@ public class LlmRefinementStep implements PipelineStep<ProcessingContext, Proces
         return ctx;
     }
 
-    private String extractJsonArray(String input) throws KeywordException {
-        int start = input.indexOf('[');
-        int end = input.lastIndexOf(']');
+    private List<String> bestKeywords(ProcessingContext ctx)
+            throws IOException, InterruptedException, KeywordException {
+        String excerpt = ctx.getText().substring(0, Math.min(MAX_EXCERPT_LENGTH, ctx.getText().length()));
+        Collection<String> keywords = withoutVariants(ctx.getKeywords(), ctx.getCandidates());
+        Map<String, Long> scores = new HashMap<>();
 
-        if (start != -1 && end != -1 && end > start) {
-            return input.substring(start, end + 1);
+        for (String keyword : keywords) {
+            double probability = usefulness(excerpt, keyword);
+
+            log.debug("LLM score: {} [{}]", keyword, probability);
+            scores.put(keyword, Math.round(probability / SCORE_PRECISION));
         }
 
-        throw new KeywordException("No JSON array found in LLM response: " + input);
+        List<String> best = keywords.stream()
+                .sorted(Comparator.comparing(scores::get, Comparator.reverseOrder()))
+                .limit(MAX_KEYWORDS)
+                .toList();
+
+        log.info("LLM refinement: {} candidates scored, keywords: {}", keywords.size(), best);
+
+        return best;
     }
 
     /**
-     * Keeps only the keywords that were submitted to the LLM, in the order
-     * returned by the LLM and without duplicates. Case and spacing are ignored; the
-     * submitted form is kept.
-     *
-     * An expression made up by the LLM is rejected, even if all its words come from
-     * the submitted list: it may not appear in the document.
+     * The selected keywords come first, then the other candidates. Only the first
+     * variant of a keyword is kept.
      */
-    static List<String> keepSubmittedKeywords(List<String> returned, List<String> submitted) {
-        Map<String, String> remaining = new HashMap<>();
-        submitted.forEach(keyword -> remaining.put(normalize(keyword), keyword));
+    private static Collection<String> withoutVariants(List<String> keywords, List<String> candidates) {
+        Map<String, String> byKey = new LinkedHashMap<>();
 
-        List<String> kept = new ArrayList<>();
+        Stream.concat(keywords.stream(), candidates.stream())
+                .forEach(keyword -> byKey.putIfAbsent(KeywordVariant.key(keyword), keyword));
 
-        for (String keyword : returned) {
-            String match = keyword == null ? null : remaining.remove(normalize(keyword));
+        return byKey.values();
+    }
 
-            if (match != null) {
-                kept.add(match);
-            } else {
-                log.warn("LLM keyword ignored (duplicate or not in the submitted list): {}", keyword);
+    /**
+     * Asks the LLM whether a keyword is useful, and returns the probability of a
+     * positive answer, from 0 to 1.
+     */
+    private double usefulness(String excerpt, String keyword)
+            throws IOException, InterruptedException, KeywordException {
+        String body = mapper.writeValueAsString(Map.of(
+                "model", "qwen2.5:7b",
+                "prompt", PROMPT.formatted(excerpt, keyword),
+                "stream", false,
+                "logprobs", true,
+                "top_logprobs", TOP_ANSWERS,
+                "options", Map.of("temperature", 0, "num_predict", 1)));
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(120))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .header("Content-Type", "application/json")
+                .build();
+
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() != 200) {
+            throw new KeywordException("Ollama has returned the status " + response.statusCode()
+                    + " : " + response.body());
+        }
+
+        JsonNode json = mapper.readTree(response.body());
+
+        if (!json.path("response").isString()) {
+            throw new KeywordException("No 'response' field in Ollama response : " + response.body());
+        }
+
+        JsonNode answers = json.path("logprobs").path(0).path("top_logprobs");
+
+        // Ollama returns the probabilities since version 0.12.11
+        return answers.isEmpty()
+                ? isAnswer(json.path("response"), "yes") ? 1.0 : 0.0
+                : positiveShare(answers);
+    }
+
+    /**
+     * Share of "yes" in the answers "yes" and "no".
+     */
+    private static double positiveShare(JsonNode answers) {
+        double yes = 0.0;
+        double no = 0.0;
+
+        for (JsonNode answer : answers) {
+            double probability = Math.exp(answer.path("logprob").asDouble());
+
+            if (isAnswer(answer.path("token"), "yes")) {
+                yes += probability;
+            } else if (isAnswer(answer.path("token"), "no")) {
+                no += probability;
             }
         }
 
-        return kept;
+        return yes > 0.0 ? yes / (yes + no) : 0.0;
     }
 
-    private static String normalize(String keyword) {
-        return keyword.trim()
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("\\s+", " ");
+    private static boolean isAnswer(JsonNode text, String expected) {
+        return text.asString().trim().toLowerCase(Locale.ROOT).equals(expected);
     }
 }

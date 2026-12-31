@@ -174,8 +174,8 @@ The pipeline currently consists of the following stages:
 6.  **LLM Refinement**
     -   Optional `quality` mode
     -   Local `qwen2.5:7b` model through Ollama
-    -   Redundancy and specificity filtering
-    -   Output validation and fallback
+    -   Score of each candidate, judged alone from the start of the document
+    -   Ten best keywords kept, all from the text
 
 Once all the documents have been processed, their results are combined:
 
@@ -376,7 +376,7 @@ Available options:
 | Option | Description | Default |
 |---|---|---|
 | `--file=<path>` | PDF document to process; repeat the option for several documents | none (required) |
-| `--mode=<fast\|quality>` | `fast`: no LLM call; `quality`: final LLM refinement | `fast` |
+| `--mode=<fast\|quality>` | `fast`: no LLM call; `quality`: the LLM scores each candidate and the 10 best are kept, about 15 to 20 seconds more per document with a 4 GB GPU | `fast` |
 
 The documents are processed one after the other, in the order of the options.
 The result is a single list of keywords, common to all documents, each with the
